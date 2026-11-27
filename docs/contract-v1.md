@@ -51,7 +51,7 @@ The solution is built as five user-facing components plus the supporting pieces 
 | Scoring plugin SDK | `smartnav-sdk`: base classes, data types (`Course`, `Track`, `Punch`, `Result`) and a test harness. The hooks clubs use to define their own event types |
 | Built-in plugins | `line`, `score` and `scatter`, written against the SDK so they also serve as examples. Series scoring (e.g. a season league table) uses the same plugin approach |
 | Accounts and roles | Logins for the owner and delegates, with permissions such as manage events, review results or view only |
-| Organiser review tools | Queue of runs marked `needs_review`. Track view with each control's circle, so the organiser can accept or deny individual controls the GPS missed or doubtfully recorded. Disqualify a run, or rescore an event after a course or plugin fix. Every change is logged with who made it and why |
+| Organiser review tools | Queue of runs marked `needs_review`. Track view with each control's circle, so the organiser can accept or deny individual controls the GPS missed or doubtfully recorded. Correct the participant name on a run, so a misspelling joins up with that person's other runs; rankings and series standings are recalculated. Disqualify a run, or rescore an event after a course or plugin fix. Every change is logged with who made it and why |
 | Results export | CSV and IOF XML for club websites and state associations |
 | Test tools | Track simulator that replays sample GPS tracks through punch detection and scoring, so courses and plugins can be checked without going out to run |
 | Installation package and guide | Docker image and compose file, `pip` install route, HTTPS setup (Caddy or Cloudflare Tunnel), automatic backups, and a short guide for club volunteers |
@@ -76,7 +76,7 @@ The package holds everything the app needs to run a course with no signal: contr
 | `event.info_url` | string | no | Web page with event notes and safety info |
 | `server.submit_url` | string | yes | Absolute URL for the submission POST |
 | `course.event_type` | string | yes | Server plugin ID: `line`, `score` or `scatter`; display only on the phone |
-| `course.ordered` | boolean | yes | `true`: the app punches only the next control in sequence. `false`: any control, any order |
+| `course.ordered` | boolean | yes | `true`: the app punches the next control in sequence, or the one after it if the GPS missed a control, so the rest of the course still beeps. `false`: any control, any order |
 | `course.time_limit_min` | number | no | Time limit in whole minutes, typically 60 for a score course. The app counts down and sounds the alerts, but keeps recording past the limit until the finish punch; the host applies late penalties |
 | `course.start` | object | yes | `code`, `lat`, `lon`, `mode` (`punch` = start on reaching the start circle, `tap` = start button) |
 | `course.finish` | object | yes | `code`, `lat`, `lon`, `mode` (`punch` or `tap`) |
@@ -374,12 +374,13 @@ The server accepts anything it can safely score and flags the rest for review. A
 
 | Topic | Decision |
 | --- | --- |
-| Repeat runs | A participant may run an event as often as they like. Every run is stored and published. When the event counts towards a series, only the participant's first run counts for the series |
-| Participant matching | Runs are matched to the same participant by name only, across runs of an event and across the events of a series |
+| Repeat runs | A participant may run an event as often as they like. Every run is stored and published |
+| Ranking | Only a participant's first run of an event is ranked, both in the event results and for the series. Later runs are listed beneath as unranked repeats |
+| Participant matching | Runs are matched to the same participant by name only, across runs of an event and across the events of a series. The organiser can correct a misspelt or wrong name on any run |
 | Manual punching | Not provided. Handling the phone on course costs time and is unsafe in urban terrain. The app only records the track; the organiser reviews doubtful controls and accepts or denies each one |
 | Track retention and visibility | Tracks are kept indefinitely and are publicly visible in the app and on the results site |
 | Mass starts | Supported with tap to start: all participants tap Start on the start signal |
 
 ## Open questions
 
-- [ ] In a single event's results, which run is ranked when a participant has several: the first, or their best? Later runs could be listed beneath as unranked repeats.
+None at present.

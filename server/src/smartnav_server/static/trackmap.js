@@ -9,7 +9,13 @@
     });
     var bounds = L.latLngBounds([]);
     var overlay = null;
-    if (cfg.image && cfg.bounds) {
+    if (cfg.image && cfg.corners) {
+      // Place the image by its corners, so rotated KMZ maps line up.
+      overlay = new CornerImage(cfg.image, cfg.corners).addTo(map);
+      var c = cfg.corners;
+      var br = [c.tr[0] + c.bl[0] - c.tl[0], c.tr[1] + c.bl[1] - c.tl[1]];
+      [c.tl, c.tr, c.bl, br].forEach(function (p) { bounds.extend(p); });
+    } else if (cfg.image && cfg.bounds) {
       var b = [[cfg.bounds.south, cfg.bounds.west], [cfg.bounds.north, cfg.bounds.east]];
       overlay = L.imageOverlay(cfg.image, b, { opacity: 1 }).addTo(map);
       bounds.extend(b);
@@ -112,6 +118,44 @@
       at(+slider.value);
     }
   }
+  /* An image placed by its top-left, top-right and bottom-left corners
+     ([lat, lon] each), drawn with a CSS transform so it can be rotated. */
+  var CornerImage = L.Layer.extend({
+    initialize: function (url, corners) { this._url = url; this._c = corners; },
+    onAdd: function (map) {
+      var img = this._img = L.DomUtil.create('img', 'leaflet-image-layer leaflet-zoom-hide');
+      img.style.position = 'absolute';
+      img.style.left = '0px';
+      img.style.top = '0px';
+      img.style.transformOrigin = '0 0';
+      img.style.maxWidth = 'none';
+      img.alt = '';
+      var self = this;
+      img.onload = function () { self._reset(); };
+      img.src = this._url;
+      map.getPane('overlayPane').appendChild(img);
+      map.on('zoomend viewreset resize', this._reset, this);
+      this._reset();
+    },
+    onRemove: function (map) {
+      L.DomUtil.remove(this._img);
+      map.off('zoomend viewreset resize', this._reset, this);
+    },
+    _reset: function () {
+      var img = this._img, map = this._map;
+      if (!img || !map || !img.naturalWidth) return;
+      var tl = map.latLngToLayerPoint(this._c.tl),
+          tr = map.latLngToLayerPoint(this._c.tr),
+          bl = map.latLngToLayerPoint(this._c.bl),
+          w = img.naturalWidth, h = img.naturalHeight;
+      img.style.width = w + 'px';
+      img.style.height = h + 'px';
+      img.style.transform = 'matrix(' + [(tr.x - tl.x) / w, (tr.y - tl.y) / w,
+        (bl.x - tl.x) / h, (bl.y - tl.y) / h, tl.x, tl.y].join(',') + ')';
+    },
+    setOpacity: function (o) { if (this._img) this._img.style.opacity = o; return this; }
+  });
+
   function triangle(c, r) {
     var lat = c[0], lon = c[1], k = Math.cos(lat * Math.PI / 180), d = r / 111320;
     return [[lat + d, lon], [lat - d / 2, lon + d * 0.866 / k], [lat - d / 2, lon - d * 0.866 / k]];

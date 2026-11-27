@@ -272,3 +272,19 @@ def test_unordered_courses_list_controls_in_ascending_order(admin):
         if et == "score":
             pts = re.findall(r'name="points_([^"]+)"', html)
             assert pts == expected
+
+
+def test_overlay_corners_follow_kml_rotation():
+    from smartnav_server.maps import overlay_corners
+
+    box = {"north": -35.22, "south": -35.24, "east": 149.09, "west": 149.07}
+    c = overlay_corners({**box, "rotation": 0})
+    assert c == {"tl": [-35.22, 149.07], "tr": [-35.22, 149.09], "bl": [-35.24, 149.07]}
+    # Turned 90° anticlockwise, the image's top edge points west: its
+    # top-left corner moves to the south-west and top-right to the north-west.
+    r = overlay_corners({**box, "rotation": 90})
+    assert r["tl"][0] < -35.23 and r["tl"][1] < 149.08
+    assert r["tr"][0] > -35.23 and r["tr"][1] < 149.08
+    # Corners given directly as a quad (lower-left, lower-right, upper-right, upper-left)
+    q = overlay_corners({**box, "rotation": 0, "quad": [[1, 2], [3, 4], [5, 6], [7, 8]]})
+    assert q == {"tl": [7, 8], "tr": [5, 6], "bl": [1, 2]}

@@ -6,3 +6,5 @@ data
 .env
 venv
 .venv
+app
+.github

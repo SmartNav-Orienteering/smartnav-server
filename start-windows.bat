@@ -39,6 +39,10 @@ rem ---- settings --------------------------------------------------------------
 if not defined SMARTNAV_BASE_URL set "SMARTNAV_BASE_URL=http://localhost:8000"
 set "SMARTNAV_DATA_DIR=%~dp0data"
 
+rem ---- already running? -------------------------------------------------------
+netstat -ano | findstr /r /c:":8000 .*LISTENING" >nul 2>nul
+if not errorlevel 1 goto inuse
+
 rem ---- start -----------------------------------------------------------------
 echo.
 echo SmartNav is starting.
@@ -50,6 +54,19 @@ echo.
 start "" /b cmd /c "timeout /t 4 /nobreak >nul & start "" http://localhost:8000/admin"
 venv\Scripts\smartnav serve --port 8000
 if errorlevel 1 goto failed
+goto end
+
+:inuse
+echo.
+echo SmartNav (or another program) is already using port 8000.
+echo.
+echo If another "SmartNav server" window is open, close it first, then run this file again.
+echo If no such window is open, open Task Manager (Ctrl+Shift+Esc), go to the Details tab,
+echo and end "smartnav.exe" and "python.exe". Then run this file again.
+echo.
+echo Opening http://localhost:8000/admin in case the running copy is the one you want.
+start "" http://localhost:8000/admin
+pause
 goto end
 
 :nopython

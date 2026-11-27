@@ -5,7 +5,7 @@ SmartNav lets orienteering clubs run GPS-checked navigation events on their own 
 The system has two parts:
 
 1. **The host** (this repository) manages events, publishes course packages, receives participants' tracks and produces results.
-2. **A minimalist smartphone app** (iOS and Android, not yet built) that downloads a course, records the track, beeps at controls and uploads the run.
+2. **A minimalist smartphone app** ([`app/`](app/README.md), Android now, iPhone to follow) that downloads a course, records the track, beeps at controls and uploads the run.
 
 Participants always navigate with a paper map. The phone only detects punches and times the run. All scoring happens on the host, so new rules never need an app update.
 
@@ -93,6 +93,8 @@ smartnav demo          # creates a sample series with three events and simulated
 | `server/` | The host application (Python, FastAPI, SQLite) |
 | `sdk/` | `smartnav-sdk`: the small package plugin authors depend on |
 | `plugins/` | Built-in event types (`line`, `score`, `scatter`), written against the SDK |
+| `app/` | The phone app (React Native with Expo). See [app/README.md](app/README.md) |
+| `.github/workflows/` | Builds an installable Android APK of the app on GitHub |
 
 ## Development
 
@@ -104,9 +106,9 @@ venv/bin/python -m pytest server/tests plugins/tests
 
 ## Status
 
-First working version of the server. The phone app is not built yet; the API it will use is complete and tested with simulated runs.
+First working version of the server and the Android app. The app is tested against the server with simulated runs of all three event types; field testing is next.
 
-Known limits in this version: no rate limiting on uploads; the map image is shown unrotated if the KMZ overlay is rotated; background map tiles come from OpenStreetMap when no club map is imported.
+Known limits in this version: no rate limiting on uploads; background map tiles come from OpenStreetMap when no club map is imported.
 
 ## Licence
 

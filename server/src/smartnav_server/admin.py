@@ -458,7 +458,7 @@ async def event_map(
         flash(request, f"Map import failed: {e}", "error")
         return back(f"/admin/events/{event_id}#map-card")
     _save_map(ev, kmz)
-    note = " The map is rotated in the KMZ; it is shown unrotated, so check its alignment." if kmz.bounds.get("rotation") else ""
+    note = f" It is rotated {kmz.bounds['rotation']:g}° and is shown rotated to match." if kmz.bounds.get("rotation") else ""
     audit(db, user, "import map", ev.id, file.filename or "")
     db.commit()
     flash(request, "Map image imported." + note)
