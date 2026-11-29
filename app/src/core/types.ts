@@ -47,6 +47,8 @@ export interface CoursePackage {
     start: StartFinish;
     finish: StartFinish;
     controls: Point[];
+    /** Start at any control; it becomes the start and finish, and the start site takes its code. */
+    start_anywhere?: boolean;
   };
   punching: { max_accuracy_m: number; repunch_cooldown_s: number };
   recording: { interval_s: number; max_duration_s: number };
@@ -94,6 +96,8 @@ export interface Submission {
     ended_at: string;
     start_method: StartFinishMode;
     end_reason: EndReason;
+    /** Start-anywhere courses: the control the run started at ("S" for the start site). */
+    start_control?: string;
   };
   punches: {
     code: string;
@@ -127,8 +131,11 @@ export interface ResultDoc {
     position?: number | null;
     of?: number | null;
     score?: number | null;
+    start_control?: string | null;
   };
   controls?: { code: string; status: string; t?: string | null; split_s?: number | null }[];
+  /** Controls credited, in the order visited. */
+  visited?: string[];
   messages?: string[];
   results_url?: string;
 }
@@ -145,6 +152,8 @@ export interface ResultsRow {
   score?: number | null;
   provisional?: boolean;
   run_number?: number;
+  visited?: string[];
+  start_control?: string | null;
   repeats?: ResultsRow[];
 }
 

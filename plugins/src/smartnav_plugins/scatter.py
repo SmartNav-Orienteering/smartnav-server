@@ -70,13 +70,14 @@ class ScatterEvent(EventType):
 
         n_ok = len(first_visit)
         elapsed = (finish_t - start_t).total_seconds() if finish_t else None
-        lines = [f"{n_ok} of {required} required controls visited"]
+        lines = [f"{n_ok} controls visited ({required} required)"]
         if finish_t is None and params.get("finish_required", True):
             status = "dnf"
             lines.append("Finish not reached")
         elif n_ok < required:
-            status = "mp"
-            lines.append(f"{required - n_ok} more control(s) needed")
+            # Not enough controls is a Did Not Finish, not something to review.
+            status = "dnf"
+            lines.append(f"Did not finish: {required - n_ok} more control(s) were needed")
         else:
             status = "ok"
         if status == "ok" and course.time_limit_min and elapsed and elapsed > course.time_limit_min * 60:

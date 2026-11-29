@@ -28,6 +28,10 @@ def package_hash(pkg: dict) -> str:
 
 
 def _iso(dt) -> str:
+    if dt.tzinfo is not None:
+        from datetime import timezone
+
+        dt = dt.astimezone(timezone.utc)
     return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
 
 
@@ -58,6 +62,8 @@ def build_package(ev: Event, base_url: str) -> dict:
                 {"code": c["code"], "lat": round(c["lat"], 6), "lon": round(c["lon"], 6)}
                 for c in ev.controls
             ],
+            # Only present when on, so existing events keep their package hash.
+            **({"start_anywhere": True} if ev.start_anywhere else {}),
         },
         "punching": {
             "max_accuracy_m": _num(ev.max_accuracy_m),
@@ -93,19 +99,29 @@ def _point(p: dict | None, code: str) -> dict:
     }
 
 
-def course_from_package(pkg: dict) -> Course:
+def course_from_package(pkg: dict, moves: dict | None = None) -> Course:
+    """The course in a package. `moves` are control positions corrected after
+    publishing ({code: {"lat", "lon"}}; "S" and "F" for start and finish);
+    they apply to every version so all runs are scored on the right spot."""
     c = pkg["course"]
+    moves = moves or {}
+
+    def at(code: str, p: dict, key: str | None = None) -> Control:
+        m = moves.get(key or code)
+        return Control(code, m["lat"], m["lon"]) if m else Control(code, p["lat"], p["lon"])
+
     return Course(
         event_type=c["event_type"],
         ordered=c["ordered"],
-        controls=[Control(x["code"], x["lat"], x["lon"]) for x in c["controls"]],
-        start=Control(c["start"]["code"], c["start"]["lat"], c["start"]["lon"]),
-        finish=Control(c["finish"]["code"], c["finish"]["lat"], c["finish"]["lon"]),
+        controls=[at(x["code"], x) for x in c["controls"]],
+        start=at(c["start"]["code"], c["start"], "S"),
+        finish=at(c["finish"]["code"], c["finish"], "F"),
         punch_radius_m=c["punch_radius_m"],
         start_mode=c["start"].get("mode", "punch"),
         finish_mode=c["finish"].get("mode", "punch"),
         time_limit_min=c.get("time_limit_min"),
         max_accuracy_m=pkg.get("punching", {}).get("max_accuracy_m", 25),
+        start_anywhere=bool(c.get("start_anywhere")),
     )
 
 
@@ -113,9 +129,11 @@ def course_from_event(ev: Event, base_url: str) -> Course:
     return course_from_package(build_package(ev, base_url))
 
 
-def publish_version(db: Session, ev: Event, base_url: str) -> PackageVersion:
+def publish_version(db: Session, ev: Event, base_url: str, kind: str = "publish") -> PackageVersion:
     """Record the current package (and host-only params) as a version if
-    it changed. Returns the latest version."""
+    it changed. Returns the latest version. `kind` is "correction" when only
+    control positions were corrected; it becomes "details" automatically when
+    the course is unchanged (e.g. a new closing date)."""
     pkg = build_package(ev, base_url)
     latest = ev.versions[-1] if ev.versions else None
     if latest and latest.package_hash == pkg["package_hash"] and latest.params == (ev.params or {}):
@@ -123,8 +141,10 @@ def publish_version(db: Session, ev: Event, base_url: str) -> PackageVersion:
     if latest and latest.package_hash == pkg["package_hash"]:
         latest.params = dict(ev.params or {})
         return latest
+    if kind == "publish" and latest and latest.package.get("course") == pkg["course"]:
+        kind = "details"  # dates, names or settings only: the course itself is unchanged
     v = PackageVersion(
-        event_id=ev.id, package_hash=pkg["package_hash"], package=pkg, params=dict(ev.params or {})
+        event_id=ev.id, package_hash=pkg["package_hash"], package=pkg, params=dict(ev.params or {}), kind=kind
     )
     ev.versions.append(v)
     db.flush()

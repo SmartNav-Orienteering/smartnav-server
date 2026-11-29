@@ -1,6 +1,7 @@
 // The app's saved data: joined events, the participant's details and run history.
 
 import { randomUUID } from 'expo-crypto';
+import { profileValid, type ProfileData } from '../core/profile';
 import type { JoinedEvent, ResultDoc } from '../core/types';
 import { readJson, writeJson } from './storage';
 
@@ -27,15 +28,16 @@ export function installId(): string {
 }
 
 // ---------- participant profile ----------
-export interface Profile {
-  values: Record<string, string>;
-  consentAt: string | null;
-}
+export type Profile = ProfileData;
 export function getProfile(): Profile {
   return readJson<Profile>('profile.json', { values: {}, consentAt: null });
 }
 export function saveProfile(p: Profile) {
   writeJson('profile.json', p);
+  changed();
+}
+export function hasValidProfile(): boolean {
+  return profileValid(getProfile());
 }
 
 // ---------- joined events ----------

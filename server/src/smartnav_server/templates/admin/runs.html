@@ -7,6 +7,7 @@
   <div class="row">
     <a class="btn btn-small {% if show == 'all' %}btn-primary{% endif %}" href="?show=all">All</a>
     <a class="btn btn-small {% if show == 'review' %}btn-primary{% endif %}" href="?show=review">Needs review</a>
+    {% if entries %}<a class="btn btn-small" href="/admin/runs/{{ entries[0].sub.id }}">Review runs one by one</a>{% endif %}
     <form method="post" action="/admin/events/{{ ev.id }}/rescore" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-small">Rescore all</button></form>
     <a class="btn btn-small" href="/admin/events/{{ ev.id }}/export.csv">Export CSV</a>
   </div>
@@ -22,7 +23,7 @@
       <td>{{ 'First' if e.first_run else 'Repeat ' ~ e.run_number }}</td>
       <td class="small">{{ local(e.sub.started_at, ev.timezone, "%d %b %H:%M") }}</td>
       <td>{{ r.get('display', '') }}</td>
-      <td>{% if e.sub.status == 'needs_review' %}<span class="badge b-warn">Needs review</span>{% elif e.sub.status == 'rejected' %}<span class="badge b-bad">Rejected</span>{% elif e.sub.disqualified %}<span class="badge b-bad">DSQ</span>{% else %}<span class="badge b-ok">Scored</span>{% endif %}</td>
+      <td>{% if e.sub.status == 'needs_review' %}<span class="badge b-warn">Needs review</span>{% elif e.sub.status == 'rejected' %}<span class="badge b-bad">Rejected</span>{% elif e.sub.status_override or e.sub.disqualified %}<span class="badge b-bad" title="Set by the organiser">{{ (e.sub.status_override or 'dsq')|upper }} (organiser)</span>{% else %}<span class="badge b-ok">Scored</span>{% endif %}</td>
       <td class="small">{{ 'GPX upload' if e.sub.source == 'gpx' else 'App' }}</td>
     </tr>
   {% else %}

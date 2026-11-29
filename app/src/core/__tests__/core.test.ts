@@ -1,9 +1,11 @@
 import { ungzip } from 'pako';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { postSubmission, fetchPackage, serverFromSubmitUrl, ApiFailure } from '../api';
-import { EngineEvent, finishArmed, newRun, onFix, remaining, resume, start, tick } from '../engine';
+import { courseFor, EngineEvent, finishArmed, nearestStart, newRun, onFix, remaining, resume, start, tick } from '../engine';
+import { visitedText } from '../format';
 import { distanceM } from '../geo';
 import { normaliseServer, parseEventLink } from '../links';
+import { cleanProfile, profileProblems, profileValid } from '../profile';
 import { simulatedFixes, simulatedRoute } from '../simulate';
 import { buildSubmission, retryDelayMs } from '../submission';
 import type { CoursePackage, Fix } from '../types';
@@ -216,3 +218,72 @@ describe('simulation', () => {
   });
 });
 
+
+describe('engine: start anywhere', () => {
+  const saPkg: CoursePackage = {
+    ...scorePkg,
+    package_hash: 'sha256:sa',
+    course: { ...scorePkg.course, start_anywhere: true, start: { ...scorePkg.course.start, mode: 'punch' } },
+  };
+  const fixes = simulatedFixes(saPkg, T0);
+  const { s, track } = play(saPkg, fixes);
+
+  it('starts at the first control reached and finishes back there', () => {
+    expect(s.startControl).toBe('41');
+    expect(s.punches[0].code).toBe('S');
+    expect(s.phase).toBe('ended');
+    expect(s.endReason).toBe('finish_punch');
+    const last = s.punches[s.punches.length - 1];
+    expect(distanceM(last.lat, last.lon, -35.2273, 149.08601)).toBeLessThan(20);
+  });
+  it('the start site counts as the start control', () => {
+    expect(new Set(s.punched)).toEqual(new Set(['41', '52', '63']));
+    expect(remaining(s, saPkg)).toEqual([]);
+    const c = courseFor(saPkg, s);
+    expect(c.controls.find((x) => x.code === '41')).toMatchObject({ lat: scorePkg.course.start.lat });
+  });
+  it('tells the server where the run started', () => {
+    const sub = buildSubmission({
+      pkg: saPkg, run: s, track, participant: { name: 'A' }, consentAt: null,
+      device: { install_id: 'x', platform: 'android', os_version: '15', app_version: '1.0.0', model: 'P' },
+    });
+    expect(sub.activity.start_control).toBe('41');
+  });
+  it('finds the nearest place to start', () => {
+    expect(nearestStart(saPkg, { lat: -35.22735, lon: 149.08601 }, 20)?.code).toBe('41');
+    expect(nearestStart(saPkg, { lat: -35.0, lon: 149.0 }, 20)).toBeNull();
+  });
+  it('leaves normal courses alone', () => {
+    expect(courseFor(scorePkg, { startControl: '41' })).toBe(scorePkg.course);
+  });
+});
+
+describe('profile', () => {
+  const now = new Date('2026-11-29T00:00:00Z');
+  const ok = { values: { name: 'Geoff Hudson', club: '', year_of_birth: '1960' }, consentAt: '2026-11-29T00:00:00Z' };
+  it('accepts a complete profile (club is optional)', () => {
+    expect(profileValid(ok, now)).toBe(true);
+  });
+  it('explains what is missing', () => {
+    expect(profileProblems({ values: { name: ' ', year_of_birth: '60' }, consentAt: null }, now)).toEqual([
+      'Enter your name.',
+      'Enter your year of birth as four digits, e.g. 1985.',
+      'Tick the box to agree that your results and tracks will be public.',
+    ]);
+    expect(profileProblems({ ...ok, values: { ...ok.values, year_of_birth: '2030' } }, now)).toEqual([
+      'Year of birth must be between 1900 and 2026.',
+    ]);
+  });
+  it('tidies typing', () => {
+    expect(cleanProfile({ name: '  Geoff   Hudson ', club: ' ' })).toEqual({ name: 'Geoff Hudson' });
+  });
+});
+
+describe('visitedText', () => {
+  it('lists controls in order, with the start control for start anywhere', () => {
+    expect(visitedText(['31', '35'], null)).toBe('31 → 35');
+    expect(visitedText(['31', '32'], '32')).toBe('From 32: 31 → 32');
+    expect(visitedText(['31'], 'S')).toBe('31');
+    expect(visitedText([], '32')).toBe('');
+  });
+});

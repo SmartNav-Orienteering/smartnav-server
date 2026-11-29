@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Banner, Button, C } from '../components/ui';
 import { ApiFailure, getResults } from '../core/api';
+import { visitedText } from '../core/format';
 import type { ResultsDoc, ResultsRow } from '../core/types';
 import { getEvent } from '../services/store';
 
@@ -30,6 +31,9 @@ function Line({ r, repeat, server }: { r: ResultsRow; repeat?: boolean; server: 
           {[r.age_class, r.club].filter(Boolean).join(' · ')}
           {r.provisional ? '  provisional' : ''}
         </Text>
+        {r.visited?.length ? (
+          <Text style={{ color: C.muted, fontSize: 13 }}>{visitedText(r.visited, r.start_control)}</Text>
+        ) : null}
       </View>
       <Text style={{ color: repeat ? C.muted : C.text, fontSize: 16, fontVariant: ['tabular-nums'] }}>{r.display ?? r.status ?? ''}</Text>
     </Pressable>

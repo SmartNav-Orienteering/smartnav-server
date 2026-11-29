@@ -9,7 +9,7 @@
 import { randomUUID } from 'expo-crypto';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { end, newRun, onFix, resume, start, tick, type EngineEvent, type RunState } from '../core/engine';
+import { end, nearestStart, newRun, onFix, resume, start, tick, type EngineEvent, type RunState } from '../core/engine';
 import { simulatedFixes } from '../core/simulate';
 import { buildSubmission } from '../core/submission';
 import type { CoursePackage, Fix, JoinedEvent } from '../core/types';
@@ -202,7 +202,7 @@ function startSimulation() {
   // Put the pretend run in the recent past so its times are realistic.
   const fixes = simulatedFixes(pkg, Date.now() - durationMs - 60_000);
   let i = 0;
-  if (pkg.course.start.mode === 'tap') handle(start(active.state, fixes[0].t, 'tap'));
+  if (pkg.course.start.mode === 'tap' && !pkg.course.start_anywhere) handle(start(active.state, fixes[0].t, 'tap'));
   simTimer = setInterval(() => {
     if (!active || active.state.phase === 'ended' || i >= fixes.length) {
       if (simTimer) clearInterval(simTimer);
@@ -260,11 +260,23 @@ export async function beginRun(args: {
   notify();
 }
 
-export function tapStart() {
-  if (!active || active.state.phase !== 'waiting') return;
-  handle(start(active.state, runNow(), 'tap'));
+/**
+ * Start by hand. On a start-anywhere course the run starts at the control
+ * the phone is next to; returns false if it isn't near one.
+ */
+export function tapStart(): boolean {
+  if (!active || active.state.phase !== 'waiting') return false;
+  let code: string | undefined;
+  if (active.pkg.course.start_anywhere) {
+    const fix = active.state.lastFix;
+    const near = fix ? nearestStart(active.pkg, fix, active.pkg.course.punch_radius_m * 2 + 10) : null;
+    if (!near) return false;
+    code = near.code;
+  }
+  handle(start(active.state, runNow(), 'tap', undefined, 0, code));
   persist();
   notify();
+  return true;
 }
 
 /** Finish by hand: the finish is a tap finish, or the GPS missed the finish. */

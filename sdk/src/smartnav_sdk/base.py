@@ -68,6 +68,8 @@ class EventType:
         for p in self.params:
             if p.required and params.get(p.key) in (None, ""):
                 problems.append(f"{p.label} is required.")
+        if course.start_anywhere and self.ordered:
+            problems.append("Start anywhere is only for courses where controls can be visited in any order.")
         return problems
 
     # ----- scoring -------------------------------------------------------
@@ -87,6 +89,10 @@ class EventType:
     ) -> Result:
         """Full pipeline used by the server: detect, apply overrides, score,
         then flag anything the organiser should look at."""
+        start_code = None
+        if course.start_anywhere:
+            start_code = detect.detect_start_control(run, course)
+            course = detect.start_anywhere_course(course, start_code)
         start_t = self.start_time(run, course)
         finish_t = self.detect_finish(run, course, start_t)
         end_t = finish_t or run.ended_at
@@ -97,6 +103,14 @@ class EventType:
         self._mark_overrides_and_phone_only(result, run, visits, overrides)
         if run.end_reason == "finish_punch" and not detect.finish_is_near_track_end(run, course):
             result.review_reasons.append("Phone finished the run away from the finish circle.")
+        if course.start_anywhere:
+            result.extra["start_control"] = start_code or "S"
+            if start_code is None:
+                result.review_reasons.append(
+                    "Start anywhere: the track does not start at a control; scored from the start site."
+                )
+            elif start_code != "S":
+                result.lines.insert(0, f"Started at control {start_code}")
         return result
 
     def score(

@@ -102,6 +102,12 @@ class Event(Base):
     max_duration_s: Mapped[float] = mapped_column(Float, default=14400)
     alerts: Mapped[list] = mapped_column(JSON, default=list)
     participant_fields: Mapped[list] = mapped_column(JSON, default=list)
+    #: Participants may start at any control; that control becomes their start
+    #: and finish, and the start site takes over its number.
+    start_anywhere: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: Control positions corrected after publishing, applied when scoring every
+    #: course version: {code: {"lat", "lon", "from_lat", "from_lon", "at", "by"}}.
+    control_moves: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     map_image: Mapped[str | None] = mapped_column(String(300), nullable=True)
     map_bounds: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # north,south,east,west,rotation
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
@@ -125,6 +131,9 @@ class PackageVersion(Base):
     package_hash: Mapped[str] = mapped_column(String(100), index=True)
     package: Mapped[dict] = mapped_column(JSON)
     params: Mapped[dict] = mapped_column(JSON, default=dict)
+    #: "publish", or "correction" when only control positions were corrected.
+    #: A correction does not make earlier runs look like an old course version.
+    kind: Mapped[str] = mapped_column(String(20), default="publish")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     event: Mapped[Event] = relationship(back_populates="versions")
 
@@ -148,6 +157,10 @@ class Submission(Base):
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
     disqualified: Mapped[bool] = mapped_column(Boolean, default=False)
     dsq_reason: Mapped[str] = mapped_column(Text, default="")
+    #: Organiser's decision on the result status: ok, mp, dnf, ot or dsq.
+    #: None means use the status worked out from the track.
+    status_override: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    override_reason: Mapped[str] = mapped_column(Text, default="")
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     review_reasons: Mapped[list] = mapped_column(JSON, default=list)
     raw_path: Mapped[str] = mapped_column(String(300))
@@ -196,8 +209,38 @@ def init_engine(db_url: str):
         cur.close()
 
     Base.metadata.create_all(_engine)
+    add_missing_columns(_engine)
     _Session = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
+
+
+def add_missing_columns(engine) -> list[str]:
+    """Upgrade an existing database in place: add any column a newer version
+    of SmartNav defines that the database does not have yet. Existing rows
+    get the column's default. Returns the columns added."""
+    from sqlalchemy import inspect, text
+
+    added = []
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col.type.compile(engine.dialect)}'
+                default = col.default.arg if col.default is not None and col.default.is_scalar else None
+                if isinstance(default, bool):
+                    ddl += f" DEFAULT {int(default)}"
+                elif isinstance(default, (int, float)):
+                    ddl += f" DEFAULT {default}"
+                elif isinstance(default, str):
+                    ddl += " DEFAULT '" + default.replace("'", "''") + "'"
+                conn.execute(text(ddl))
+                added.append(f"{table.name}.{col.name}")
+    return added
 
 
 def get_session() -> Iterator[Session]:

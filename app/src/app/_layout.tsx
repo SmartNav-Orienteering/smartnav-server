@@ -34,6 +34,7 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" options={{ title: 'SmartNav' }} />
+        <Stack.Screen name="profile" options={{ title: 'Your profile' }} />
         <Stack.Screen name="scan" options={{ title: 'Scan event QR code' }} />
         <Stack.Screen name="add" options={{ title: 'Find an event' }} />
         <Stack.Screen name="join" options={{ title: 'Joining event' }} />

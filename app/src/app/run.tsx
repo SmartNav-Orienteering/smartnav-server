@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { Alert, BackHandler, Text, View } from 'react-native';
 import { Banner, Button, C, Card, P, Screen, useLive, useNow } from '../components/ui';
-import { remaining } from '../core/engine';
+import { nearestStart, remaining } from '../core/engine';
 import { clock } from '../core/format';
 import { distanceM } from '../core/geo';
 import {
@@ -76,11 +76,33 @@ export default function Run() {
   // ---------- before the start ----------
   if (s.phase === 'waiting') {
     const dStart = fix ? distanceM(fix.lat, fix.lon, course.start.lat, course.start.lon) : null;
+    const nearest = course.start_anywhere && fix ? nearestStart(pkg, fix, Infinity) : null;
     return (
       <Screen>
         <Text style={{ color: C.text, fontSize: 22, fontWeight: '800', textAlign: 'center' }}>{pkg.event.name}</Text>
         {gpsLine}
-        {course.start.mode === 'tap' ? (
+        {course.start_anywhere ? (
+          <>
+            <Card>
+              <P center>
+                Start anywhere: go to any control. Recording starts there with a rising beep, and that control becomes your start and finish.
+              </P>
+              {nearest ? (
+                <Text style={{ color: C.text, fontSize: 24, fontWeight: '700', textAlign: 'center' }}>
+                  Nearest: {nearest.code === 'S' ? 'the start' : `control ${nearest.code}`}, {nearest.d < 1000 ? `${Math.round(nearest.d)} m` : `${(nearest.d / 1000).toFixed(1)} km`}
+                </Text>
+              ) : null}
+            </Card>
+            <Button
+              title="Start now by hand"
+              kind="secondary"
+              hint="Only if you are at a control and it didn't beep"
+              onPress={() => {
+                if (!tapStart()) Alert.alert('Not at a control', 'Go to a control first: the run starts where you are.');
+              }}
+            />
+          </>
+        ) : course.start.mode === 'tap' ? (
           <>
             <P center>Tap START when you start{course.time_limit_min ? ' — your time limit begins then' : ''}.</P>
             <Button title="START" kind="big" onPress={tapStart} disabled={!gpsOk && !s.simulated} />
@@ -145,6 +167,7 @@ export default function Run() {
   }
 
   // ---------- running ----------
+  const startedAt = course.start_anywhere && s.startControl && s.startControl !== 'S' ? s.startControl : null;
   const limitMs = course.time_limit_min ? course.time_limit_min * 60_000 : null;
   const left = limitMs != null ? limitMs - elapsed : null;
   const todo = remaining(s, pkg);
@@ -175,6 +198,7 @@ export default function Run() {
         </View>
       ) : null}
       {s.gpsLost && !s.simulated ? <Banner kind="warn">GPS signal lost. Keep going — it will pick up again.</Banner> : null}
+      {startedAt ? <P center muted>Started at control {startedAt}: finish back there. The start triangle counts as {startedAt}.</P> : null}
 
       <Card>
         {course.ordered ? (

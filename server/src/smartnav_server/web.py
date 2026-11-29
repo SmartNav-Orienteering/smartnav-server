@@ -67,7 +67,19 @@ def display_controls(controls: list, ordered: bool) -> list:
     return sorted(controls, key=lambda c: natural_key(c["code"]))
 
 
+def visited_text(result: dict | None) -> str:
+    """Controls a run was credited with, in the order visited, e.g.
+    "31 → 35 → 32", or "From 32: 31 → 32 → 33" for a start-anywhere run."""
+    from .scoring import visited_codes
+
+    codes = visited_codes(result)
+    start = ((result or {}).get("extra") or {}).get("start_control")
+    text = " → ".join(codes)
+    return f"From {start}: {text}" if start and start != "S" and text else text
+
+
 TEMPLATES.env.globals.update(
+    visited_text=visited_text,
     local=local,
     local_input=local_input,
     duration=format_duration,

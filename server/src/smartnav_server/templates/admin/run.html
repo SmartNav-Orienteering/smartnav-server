@@ -1,13 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{{ sub.participant_name }} · review{% endblock %}
 {% block content %}
-<p class="small"><a href="/admin/events/{{ ev.id }}/runs">← Runs for {{ ev.name }}</a></p>
+<div class="spread no-print">
+  <p class="small"><a href="/admin/events/{{ ev.id }}/runs">← Runs for {{ ev.name }}</a></p>
+  {% if nav.count %}<div class="row small">
+    {% if nav.prev %}<a class="btn btn-small" href="/admin/runs/{{ nav.prev }}">← Previous run</a>{% endif %}
+    <span class="muted">Run {{ nav.pos }} of {{ nav.count }}</span>
+    {% if nav.next %}<a class="btn btn-small" href="/admin/runs/{{ nav.next }}">Next run →</a>{% endif %}
+  </div>{% endif %}
+</div>
 <div class="spread">
   <div>
     <h1>{{ sub.participant_name }}</h1>
     <div class="muted small">{{ (sub.participant or {}).get('club','') }}{% if (sub.participant or {}).get('year_of_birth') %} · born {{ sub.participant.year_of_birth }}{% endif %}
       · started {{ local(sub.started_at, ev.timezone) }} · {{ 'GPX upload' if sub.source == 'gpx' else 'App ' ~ (sub.device or {}).get('platform','') ~ ' ' ~ (sub.device or {}).get('app_version','') }}
-      · ended by {{ sub.end_reason|replace('_',' ') }}</div>
+      · ended by {{ sub.end_reason|replace('_',' ') }}
+      {% if (sub.result or {}).get('extra', {}).get('start_control') %} · started at {{ 'the start' if sub.result.extra.start_control == 'S' else 'control ' ~ sub.result.extra.start_control }}{% endif %}</div>
   </div>
   <div class="row">
     {% if sub.status == 'needs_review' %}
@@ -28,6 +36,7 @@
       {% set r = sub.result or {} %}
       <div class="headline">{{ r.get('display', 'Not scored') }}</div>
       {% for l in r.get('lines', []) %}<div class="small">{{ l }}</div>{% endfor %}
+      {% if visited %}<div class="small" style="margin-top:6px"><strong>Order visited:</strong> {{ visited|join(' → ') }}</div>{% endif %}
       <h3>Controls</h3>
       <table>
         <thead><tr><th>Code</th><th>Status</th><th class="num">Time</th><th>Decision</th></tr></thead>
@@ -65,16 +74,18 @@
       {% if others %}<p class="small">Other runs of this event under this name: {% for o in others %}<a href="/admin/runs/{{ o.id }}">{{ local(o.started_at, ev.timezone, "%d %b %H:%M") }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
     </form>
 
-    <form class="card" method="post" action="/admin/runs/{{ sub.id }}/dsq">
+    <form class="card" method="post" action="/admin/runs/{{ sub.id }}/status">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <h3>Disqualify</h3>
-      {% if sub.disqualified %}
-        <p>Disqualified{% if sub.dsq_reason %}: {{ sub.dsq_reason }}{% endif %}</p>
-        <button class="btn" name="action" value="reinstate">Remove disqualification</button>
-      {% else %}
-        <input name="reason" type="text" placeholder="Reason (shown to the participant)" aria-label="Reason">
-        <div class="actions"><button class="btn btn-danger" name="action" value="dsq">Disqualify run</button></div>
-      {% endif %}
+      <h3>Result status</h3>
+      <p class="small muted">Use this if the runner broke the event's rules or the result needs correcting. To credit or remove single controls, use Accept and Deny above.</p>
+      <label for="st">Status</label>
+      <select id="st" name="status">
+        <option value="" {% if not override %}selected{% endif %}>As worked out from the track{% if r.get('status') and not override %} ({{ status_names.get(r.status, r.status) }}){% endif %}</option>
+        {% for k, label in status_names.items() %}<option value="{{ k }}" {% if override == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <label for="st-reason">Reason <span class="hint">shown to the participant</span></label>
+      <input id="st-reason" name="reason" type="text" value="{{ sub.override_reason or sub.dsq_reason }}" placeholder="e.g. Crossed out-of-bounds area">
+      <div class="actions"><button class="btn btn-primary">Save status</button></div>
     </form>
 
     {% if user.role == 'owner' %}

@@ -8,6 +8,7 @@
     <div class="muted">{{ (sub.participant or {}).get('club', '') }} · started {{ local(sub.started_at, ev.timezone) }}</div>
     <div class="headline">{{ doc.summary.headline }}</div>
     {% for l in doc.summary.lines %}<div>{{ l }}</div>{% endfor %}
+    {% if visited_text(sub.result) %}<p><strong>Order visited:</strong> {{ visited_text(sub.result) }}</p>{% endif %}
     {% for m in doc.messages %}<div class="notice">{{ m }}</div>{% endfor %}
   </div>
   <div class="card">

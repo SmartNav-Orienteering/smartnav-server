@@ -59,6 +59,7 @@
     var base = overlay ? { 'Club map': overlay, 'OpenStreetMap': osm } : { 'OpenStreetMap': osm };
     L.control.layers(base, { 'Course': courseLayer }, { collapsed: true }).addTo(map);
     if (bounds.isValid()) map.fitBounds(bounds.pad(0.08)); else map.setView([-33.87, 151.21], 13);
+    if (cfg.pick) setupPick(map, cfg);
 
     var tracks = cfg.tracks || [];
     var loaded = [];
@@ -155,6 +156,35 @@
     },
     setOpacity: function (o) { if (this._img) this._img.style.opacity = o; return this; }
   });
+
+  /* Move-a-control mode: a draggable marker that fills the #pick-lat and
+     #pick-lon inputs. Clicking the map also moves it. */
+  function setupPick(map, cfg) {
+    var p = cfg.pick, orig = L.latLng(p.lat, p.lon);
+    var latIn = document.getElementById('pick-lat'), lonIn = document.getElementById('pick-lon');
+    var dist = document.getElementById('pick-dist');
+    L.circleMarker(orig, { radius: 4, color: '#333', weight: 1, fillColor: '#333', fillOpacity: 0.7 })
+      .addTo(map).bindTooltip('Where ' + p.code + ' is now');
+    var ring = L.circle(orig, { radius: cfg.radius, color: '#f76707', weight: 3, fill: false }).addTo(map);
+    var icon = L.divIcon({ className: 'pick-marker', html: '<span>' + p.code + '</span>', iconSize: [34, 34], iconAnchor: [17, 17] });
+    var marker = L.marker(orig, { draggable: true, autoPan: true, icon: icon, title: 'Drag to the correct position' }).addTo(map);
+    function set(ll, typed) {
+      marker.setLatLng(ll);
+      ring.setLatLng(ll);
+      if (!typed && latIn && lonIn) { latIn.value = ll.lat.toFixed(6); lonIn.value = ll.lng.toFixed(6); }
+      if (dist) dist.textContent = Math.round(map.distance(orig, ll)) + ' m';
+    }
+    marker.on('drag', function () { set(marker.getLatLng()); });
+    map.on('click', function (e) { set(e.latlng); });
+    [latIn, lonIn].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener('input', function () {
+        var a = parseFloat(latIn.value), b = parseFloat(lonIn.value);
+        if (isFinite(a) && isFinite(b)) set(L.latLng(a, b), true);
+      });
+    });
+    map.setView(orig, Math.max(map.getZoom(), 17));
+  }
 
   function triangle(c, r) {
     var lat = c[0], lon = c[1], k = Math.cos(lat * Math.PI / 180), d = r / 111320;

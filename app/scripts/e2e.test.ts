@@ -48,9 +48,14 @@ describe.skipIf(!server)('app ↔ server', async () => {
       expect(repeat.created).toBe(false);
 
       const res = await getResult(server, sub.submission_id);
-      console.log(ev.id, res.status, res.summary?.headline, res.summary?.lines);
-      expect(['scored', 'needs_review']).toContain(res.status);
+      console.log(ev.id, res.status, res.summary?.headline, res.summary?.lines, res.visited);
+      expect(res.status).toBe('scored');
       for (const c of res.controls ?? []) expect(['ok', 'accepted']).toContain(c.status);
+      expect(new Set(res.visited)).toEqual(new Set(pkg.course.controls.map((c) => c.code)));
+      if (pkg.course.start_anywhere) {
+        expect(sub.activity.start_control).toBe(pkg.course.controls[0].code);
+        expect(res.summary?.start_control).toBe(pkg.course.controls[0].code);
+      }
 
       const list = await getResults(server, ev.id);
       expect(JSON.stringify(list)).toContain(sub.submission_id);

@@ -27,6 +27,7 @@ class Activity(_Lenient):
     started_at: datetime
     ended_at: datetime
     start_method: str = "tap"
+    start_control: str | None = None  # start-anywhere courses
     end_reason: str
 
 

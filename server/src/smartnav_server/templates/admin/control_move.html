@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Move {{ label }} · {{ ev.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/admin/events/{{ ev.id }}#course">← {{ ev.name }}</a></p>
+<h1>Move {{ label }}</h1>
+<p class="muted">Use this when a control's coordinates don't match where it really is on the map. Drag the orange marker to the right spot, or click the map. {% if n_tracks %}The last {{ n_tracks }} run(s) are drawn to help: runners' tracks bunch up where the control really is.{% endif %}</p>
+<div class="grid grid-main">
+  <div class="card">{% set replay = false %}{% include "_map.html" %}</div>
+  <form class="card" method="post" action="/admin/events/{{ ev.id }}/controls/{{ code }}/move">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h3>New position</h3>
+    <div class="fields fields-2">
+      <div><label for="pick-lat">Latitude</label><input id="pick-lat" name="lat" type="number" step="0.000001" required value="{{ '%.6f'|format(point.lat) }}"></div>
+      <div><label for="pick-lon">Longitude</label><input id="pick-lon" name="lon" type="number" step="0.000001" required value="{{ '%.6f'|format(point.lon) }}"></div>
+    </div>
+    <p class="small">Moving by <strong id="pick-dist">0 m</strong> from {{ '%.6f'|format(point.lat) }}, {{ '%.6f'|format(point.lon) }}.</p>
+    {% if moved %}<p class="small muted">Already moved once by {{ moved.by }}; first position {{ '%.6f'|format(moved.from_lat) }}, {{ '%.6f'|format(moved.from_lon) }}.</p>{% endif %}
+    <p class="small">When you save:</p>
+    <ul class="small">
+      <li>every run of this event is re-evaluated with the new position, whichever course version it used;</li>
+      {% if ev.status == 'published' and not pending %}<li>the corrected course is published, so phones get it when they next refresh the event;</li>
+      {% elif pending %}<li>phones get the new position next time you publish (you have other unpublished changes);</li>{% endif %}
+      <li>the move is recorded in the audit log.</li>
+    </ul>
+    <div class="actions"><button class="btn btn-primary">Save and re-evaluate results</button>
+      <a class="btn" href="/admin/events/{{ ev.id }}#course">Cancel</a></div>
+  </form>
+</div>
+{% endblock %}

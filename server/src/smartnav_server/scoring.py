@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from smartnav_sdk import Override, PhonePunch, Result, Run, TrackPoint
+from smartnav_sdk import Override, PhonePunch, Result, Run, TrackPoint, format_duration
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -68,6 +68,7 @@ def run_from_raw(raw: dict) -> Run:
         track=pts,
         phone_punches=punches,
         participant=raw.get("participant", {}),
+        start_control=act.get("start_control"),
     )
 
 
@@ -96,7 +97,7 @@ def score_submission(db: Session, sub: Submission) -> None:
     if version is None:
         version = latest_version(ev)
         reasons.append("Run used a course version this server does not know; scored against the current course.")
-    elif version is not latest_version(ev):
+    elif _changed_since(ev, version):
         reasons.append("The course has changed since this participant downloaded it; scored against the version they ran.")
     if version is None:
         sub.status, sub.result = "rejected", None
@@ -112,7 +113,7 @@ def score_submission(db: Session, sub: Submission) -> None:
 
     raw = load_raw(sub)
     run = run_from_raw(raw)
-    course = course_from_package(version.package)
+    course = course_from_package(version.package, ev.control_moves)
     overrides = [Override(o.code, o.decision) for o in sub.overrides]
     try:
         result = et.evaluate(run, course, dict(version.params or {}), overrides)
@@ -123,10 +124,7 @@ def score_submission(db: Session, sub: Submission) -> None:
         sub.result = None
         return
 
-    if sub.disqualified:
-        result.status = "dsq"
-        result.display = "DSQ"
-        result.lines = [f"Disqualified: {sub.dsq_reason}" if sub.dsq_reason else "Disqualified by the organiser"]
+    _apply_status_override(sub, result, et)
 
     if not (ev.opens_at - timedelta(minutes=5) <= run.started_at <= ev.closes_at):
         reasons.append("Run started outside the event window.")
@@ -138,6 +136,53 @@ def score_submission(db: Session, sub: Submission) -> None:
     sub.result = _result_to_json(result, ev)
     sub.review_reasons = reasons
     sub.status = "needs_review" if (reasons and not sub.reviewed) else "scored"
+
+
+def _changed_since(ev: Event, version) -> bool:
+    """True if a real course change was published after `version`. Control
+    corrections and changes to dates or details do not count."""
+    later = ev.versions[ev.versions.index(version) + 1:] if version in ev.versions else []
+    return any((v.kind or "publish") == "publish" for v in later)
+
+
+STATUS_NAMES = {"ok": "OK", "mp": "Mispunch", "dnf": "Did not finish", "ot": "Over time", "dsq": "Disqualified"}
+
+
+def status_override(sub: Submission) -> str | None:
+    return sub.status_override or ("dsq" if sub.disqualified else None)
+
+
+def _apply_status_override(sub: Submission, result: Result, et) -> None:
+    """The organiser's decision on the result status replaces the computed one."""
+    new = status_override(sub)
+    if not new or new == result.status:
+        return
+    reason = sub.override_reason or sub.dsq_reason
+    result.status = new
+    if new == "ok":
+        if getattr(et, "series_basis", "time") == "score" and result.score is not None:
+            result.display = f"{result.score} pts"
+        elif result.elapsed_s is None and result.finish_t:
+            result.display = "OK"
+        else:
+            result.display = format_duration(result.elapsed_s) if result.elapsed_s is not None else "OK"
+    else:
+        result.display = new.upper()
+    note = f"{STATUS_NAMES.get(new, new)}: set by the organiser" + (f" ({reason})" if reason else "")
+    if new == "dsq":
+        result.lines = [f"Disqualified: {reason}" if reason else "Disqualified by the organiser"]
+    else:
+        result.lines = [*result.lines, note]
+
+
+def visited_codes(result: dict | None) -> list[str]:
+    """Codes of the controls credited to a run, in the order visited."""
+    if not result:
+        return []
+    if "visited" in result:
+        return list(result["visited"])
+    got = [c for c in result.get("controls", []) if c.get("status") in ("ok", "accepted") and c.get("t")]
+    return [c["code"] for c in sorted(got, key=lambda c: c["t"])]
 
 
 def _result_to_json(r: Result, ev: Event) -> dict:
@@ -155,6 +200,7 @@ def _result_to_json(r: Result, ev: Event) -> dict:
             {"code": c.code, "status": c.status, "t": iso(c.t), "split_s": c.split_s, **({"points": c.points} if c.points is not None else {})}
             for c in r.controls
         ],
+        "visited": [c.code for c in sorted((c for c in r.controls if c.t and c.status in ("ok", "accepted")), key=lambda c: c.t)],
         "extra": r.extra,
     }
 

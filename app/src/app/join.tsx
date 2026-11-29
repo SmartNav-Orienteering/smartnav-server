@@ -7,7 +7,7 @@ import { ActivityIndicator } from 'react-native';
 import { Banner, Button, C, P, Screen } from '../components/ui';
 import { ApiFailure, fetchPackage } from '../core/api';
 import { normaliseServer } from '../core/links';
-import { eventKey, getEvent, saveEvent } from '../services/store';
+import { eventKey, getEvent, hasValidProfile, saveEvent } from '../services/store';
 
 export default function Join() {
   const params = useLocalSearchParams<{ server?: string; event?: string }>();
@@ -20,6 +20,11 @@ export default function Join() {
 
   useEffect(() => {
     if (!server || !eventId) return;
+    if (!hasValidProfile()) {
+      // An event can only be loaded once the participant has a profile.
+      router.replace({ pathname: '/profile', params: { next: 'join', server, event: eventId } });
+      return;
+    }
     let live = true;
     const key = eventKey(server, eventId);
     (async () => {

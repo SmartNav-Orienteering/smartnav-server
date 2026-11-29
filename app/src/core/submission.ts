@@ -48,6 +48,7 @@ export function buildSubmission(args: {
       ended_at: iso(ended),
       start_method: run.startMethod ?? 'tap',
       end_reason: run.endReason ?? 'abandoned',
+      ...(pkg.course.start_anywhere ? { start_control: run.startControl ?? 'S' } : {}),
     },
     punches: run.punches.map((p) => ({
       code: p.code,

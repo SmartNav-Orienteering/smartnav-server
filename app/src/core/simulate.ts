@@ -2,11 +2,15 @@
 // through the controls, to the finish. Ordered courses go in course order;
 // score and scatter courses take the nearest unvisited control each time.
 
+import { courseFor } from './engine';
 import { distanceM, lerp } from './geo';
 import type { CoursePackage, Fix, Point } from './types';
 
 export function simulatedRoute(pkg: CoursePackage): Point[] {
-  const { start, finish, controls, ordered } = pkg.course;
+  // On a start-anywhere course the pretend runner starts at the first control.
+  const startControl = pkg.course.start_anywhere && pkg.course.controls.length ? pkg.course.controls[0].code : null;
+  const course = courseFor(pkg, { startControl });
+  const { start, finish, ordered, controls } = course;
   let order: Point[];
   if (ordered) {
     order = controls;
@@ -46,12 +50,10 @@ export function simulatedFixes(pkg: CoursePackage, t0: number, speed = 3.5, inte
     }
   }
   // Linger at the finish for a few seconds.
+  const end = route[route.length - 1];
   for (let k = 0; k < 5; k++) {
-    fixes.push({ t, lat: finishLat(pkg), lon: finishLon(pkg), acc: 4, alt: null });
+    fixes.push({ t, lat: end.lat, lon: end.lon, acc: 4, alt: null });
     t += intervalS * 1000;
   }
   return fixes;
 }
-
-const finishLat = (p: CoursePackage) => p.course.finish.lat;
-const finishLon = (p: CoursePackage) => p.course.finish.lon;

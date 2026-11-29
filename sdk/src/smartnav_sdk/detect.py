@@ -1,6 +1,7 @@
 """Default punch detection: find control visits in a GPS track."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from .geo import closest_on_segment, distance_m
@@ -96,6 +97,48 @@ def closest_approach(run: Run, target: Control) -> tuple[datetime | None, float 
             if d_seg < best_d:
                 best_t, best_d = _interp(pts[i - 1], p, f), d_seg
     return best_t, (round(best_d, 1) if best_d is not None else None)
+
+
+def detect_start_control(run: Run, course: Course) -> str | None:
+    """Start-anywhere courses: which control the run started at.
+
+    Uses the first 20 seconds of the track. The phone's claim is used if the
+    track agrees with it; otherwise the nearest control (or the start site,
+    "S") within about twice the punch radius. None if nothing is close."""
+    pts = usable_points(run.track, course.max_accuracy_m) or run.track
+    if not pts:
+        return None
+    first = [p for p in pts if p.t <= pts[0].t + timedelta(seconds=20)] or pts[:1]
+    candidates = [Control("S", course.start.lat, course.start.lon), *course.controls]
+    tolerance = course.punch_radius_m * 2 + 10
+
+    def nearest(c: Control) -> float:
+        return min(distance_m(p.lat, p.lon, c.lat, c.lon) for p in first)
+
+    if run.start_control:
+        claimed = next((c for c in candidates if c.code == run.start_control), None)
+        if claimed and nearest(claimed) <= tolerance:
+            return claimed.code
+    dist, code = min((nearest(c), c.code) for c in candidates)
+    return code if dist <= tolerance else None
+
+
+def start_anywhere_course(course: Course, start_code: str | None) -> Course:
+    """The course as run by someone who started at `start_code`: start and
+    finish move to that control, and the start site takes over its code."""
+    if not start_code or start_code == "S":
+        return course
+    ctrl = course.control(start_code)
+    if ctrl is None:
+        return course
+    site = course.start
+    controls = [Control(c.code, site.lat, site.lon) if c.code == start_code else c for c in course.controls]
+    return replace(
+        course,
+        controls=controls,
+        start=Control("S", ctrl.lat, ctrl.lon),
+        finish=Control("F", ctrl.lat, ctrl.lon),
+    )
 
 
 def apply_overrides(

@@ -31,6 +31,9 @@ class Course:
     finish_mode: str = "punch"  # "punch" or "tap"
     time_limit_min: float | None = None
     max_accuracy_m: float = 25.0
+    #: The participant may start at any control. That control becomes their
+    #: start and finish, and the start site takes over its code (and points).
+    start_anywhere: bool = False
 
     def control(self, code: str) -> Control | None:
         for c in self.controls:
@@ -72,6 +75,9 @@ class Run:
     track: list[TrackPoint]
     phone_punches: list[PhonePunch] = field(default_factory=list)
     participant: dict[str, Any] = field(default_factory=dict)
+    #: Start-anywhere courses: the control the phone started at ("S" for the
+    #: start site). Evidence only; the server checks it against the track.
+    start_control: str | None = None
 
 
 @dataclass(frozen=True)

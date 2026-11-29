@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import Event, Submission
-from .scoring import Entry, find_entry, ordinal, rank_event, run_from_raw, load_raw
+from .scoring import Entry, find_entry, ordinal, rank_event, run_from_raw, load_raw, visited_codes
 
 
 def iso(d):
@@ -56,8 +56,11 @@ def result_document(db: Session, sub: Submission) -> dict:
         "score": r.get("score"),
         "age_class": entry.age_class or None,
         "first_run": entry is first,
+        "start_control": (r.get("extra") or {}).get("start_control"),
     }
-    doc["controls"] = r.get("controls", [])
+    # Missed controls are not listed; the summary lines say what is missing.
+    doc["controls"] = [c for c in r.get("controls", []) if c.get("status") != "missed"]
+    doc["visited"] = visited_codes(r)
     if sub.status == "needs_review":
         doc["messages"] = ["Provisional: the organiser will review this run."]
     return doc
@@ -80,6 +83,8 @@ def results_list(db: Session, ev: Event) -> dict:
             "score": r.get("score"),
             "provisional": e.sub.status == "needs_review",
             "run_number": e.run_number,
+            "visited": visited_codes(r),
+            "start_control": (r.get("extra") or {}).get("start_control"),
             "started_at": iso(e.sub.started_at),
             "track_url": f"/v1/submissions/{e.sub.id}/track",
         }

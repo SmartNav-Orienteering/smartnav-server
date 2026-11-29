@@ -132,11 +132,11 @@ def test_scatter_complete():
     assert r.status == "ok"
 
 
-def test_scatter_too_few_is_mispunch():
+def test_scatter_too_few_is_dnf():
     c = scatter_course()
     run = walk(c, ["S", "33", "S"])
     r = ScatterEvent().evaluate(run, c, {"controls_required": 2}, [])
-    assert r.status == "mp"
+    assert r.status == "dnf"
 
 
 def test_scatter_validate_range():
@@ -151,3 +151,63 @@ def test_gpx_style_finish_detection():
     r = ScatterEvent().evaluate(run, c, {"controls_required": 2}, [])
     assert r.status == "ok"
     assert r.finish_t is not None
+
+
+# ---------------------------------------------------------------- start anywhere
+def sa_course():
+    c = course("score", CONTROLS, START, time_limit_min=60)
+    c.start_anywhere = True
+    return c
+
+
+def test_start_anywhere_start_site_takes_the_start_controls_number():
+    c = sa_course()
+    # Start at 32; the start site now counts as control 32; finish back at 32.
+    run = walk(c, ["32", "31", "S", "33", "32"], phone_punches=False)
+    params = {"points": {"31": 10, "32": 30, "33": 20}}
+    r = ScoreEvent().evaluate(run, c, params, [])
+    assert r.status == "ok", r.lines
+    assert r.extra["start_control"] == "32"
+    assert r.lines[0] == "Started at control 32"
+    assert r.score == 60  # 31, start site as 32, and 33
+    assert not r.review_reasons
+
+
+def test_start_anywhere_trusts_the_phone_only_when_the_track_agrees():
+    c = sa_course()
+    run = walk(c, ["33", "31", "S", "33"], phone_punches=False)
+    run.start_control = "31"  # wrong claim: the track starts at 33
+    r = ScoreEvent().evaluate(run, c, {"default_points": 10}, [])
+    assert r.extra["start_control"] == "33"
+
+
+def test_start_anywhere_from_the_start_site_is_a_normal_run():
+    c = sa_course()
+    run = walk(c, ["S", "31", "32", "33", "S"], phone_punches=False)
+    r = ScoreEvent().evaluate(run, c, {"default_points": 10}, [])
+    assert r.extra["start_control"] == "S"
+    assert r.score == 30
+
+
+def test_start_anywhere_not_allowed_on_line_courses():
+    c = line_course()
+    c.start_anywhere = True
+    assert any("Start anywhere" in p for p in LineEvent().validate(c, {}))
+
+
+# ---------------------------------------------------------------- partial runs
+def test_score_partial_run_needs_no_review():
+    c = course("score", CONTROLS, START, time_limit_min=60)
+    run = walk(c, ["S", "31", "S"])
+    r = ScoreEvent().evaluate(run, c, {"default_points": 10}, [])
+    assert r.status == "ok" and r.score == 10
+    assert not r.review_reasons
+
+
+def test_scatter_too_few_controls_is_dnf_without_review():
+    c = course("scatter", CONTROLS, START)
+    run = walk(c, ["S", "31", "S"])
+    r = ScatterEvent().evaluate(run, c, {"controls_required": 2}, [])
+    assert r.status == "dnf" and r.display == "DNF"
+    assert any("1 more control" in line for line in r.lines)
+    assert not r.review_reasons

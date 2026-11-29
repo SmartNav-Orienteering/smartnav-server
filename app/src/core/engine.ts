@@ -7,7 +7,7 @@
 // only for the beeps and the participant's feedback.
 
 import { distanceM } from './geo';
-import type { CoursePackage, EndReason, Fix, Punch, StartFinishMode } from './types';
+import type { CoursePackage, EndReason, Fix, Point, Punch, StartFinishMode } from './types';
 
 export type Phase = 'waiting' | 'running' | 'ended';
 
@@ -19,6 +19,8 @@ export interface RunState {
   simulated: boolean;
   phase: Phase;
   startMethod: StartFinishMode | null;
+  /** Start-anywhere courses: where the run started ("S" = the start site). */
+  startControl?: string | null;
   startedAt: number | null;
   endedAt: number | null;
   endReason: EndReason | null;
@@ -86,6 +88,37 @@ export function addLog(s: RunState, t: number, msg: string) {
   if (s.log.length < MAX_LOG) s.log.push(`${hhmmss(t)} ${msg}`);
 }
 
+/**
+ * The course as this participant runs it. On a start-anywhere course the
+ * control they started at becomes the start and finish, and the start site
+ * takes over that control's code.
+ */
+export function courseFor(pkg: CoursePackage, s: Pick<RunState, 'startControl'>): CoursePackage['course'] {
+  const c = pkg.course;
+  const code = s.startControl;
+  if (!c.start_anywhere || !code || code === 'S') return c;
+  const ctrl = c.controls.find((x) => x.code === code);
+  if (!ctrl) return c;
+  return {
+    ...c,
+    start: { ...c.start, lat: ctrl.lat, lon: ctrl.lon },
+    finish: { ...c.finish, lat: ctrl.lat, lon: ctrl.lon },
+    controls: c.controls.map((x) => (x.code === code ? { code, lat: c.start.lat, lon: c.start.lon } : x)),
+  };
+}
+
+/** Start-anywhere courses: the nearest place to start (a control or "S") within `maxM` of a fix. */
+export function nearestStart(pkg: CoursePackage, f: { lat: number; lon: number }, maxM: number): { code: string; d: number } | null {
+  const c = pkg.course;
+  const candidates: Point[] = [{ code: 'S', lat: c.start.lat, lon: c.start.lon }, ...c.controls];
+  let best: { code: string; d: number } | null = null;
+  for (const p of candidates) {
+    const d = distanceM(f.lat, f.lon, p.lat, p.lon);
+    if (d <= maxM && (!best || d < best.d)) best = { code: p.code, d };
+  }
+  return best;
+}
+
 function radius(pkg: CoursePackage) {
   return pkg.course.punch_radius_m || 15;
 }
@@ -125,13 +158,21 @@ export function finishArmed(s: RunState, pkg: CoursePackage): boolean {
   return controlsDone(s) >= 1;
 }
 
-export function start(s: RunState, t: number, method: StartFinishMode, f?: Fix, d = 0): EngineEvent[] {
+export function start(
+  s: RunState,
+  t: number,
+  method: StartFinishMode,
+  f?: Fix,
+  d = 0,
+  startControl?: string | null,
+): EngineEvent[] {
   if (s.phase !== 'waiting') return [];
   s.phase = 'running';
   s.startMethod = method;
   s.startedAt = t;
+  if (startControl !== undefined) s.startControl = startControl;
   if (f && method === 'punch') punch(s, 'S', f, d);
-  addLog(s, t, `start_${method}`);
+  addLog(s, t, `start_${method}${s.startControl ? `_at_${s.startControl}` : ''}`);
   return [{ type: 'start', t }];
 }
 
@@ -178,17 +219,20 @@ export function onFix(s: RunState, pkg: CoursePackage, f: Fix): { events: Engine
     }
   }
   const r = radius(pkg);
-  const { course } = pkg;
 
   if (s.phase === 'waiting') {
-    if (course.start.mode === 'punch' && good) {
-      const d = distanceM(f.lat, f.lon, course.start.lat, course.start.lon);
+    if (pkg.course.start_anywhere && good) {
+      const at = nearestStart(pkg, f, r);
+      if (at) events.push(...start(s, f.t, 'punch', f, at.d, at.code));
+    } else if (pkg.course.start.mode === 'punch' && good) {
+      const d = distanceM(f.lat, f.lon, pkg.course.start.lat, pkg.course.start.lon);
       if (d <= r) events.push(...start(s, f.t, 'punch', f, d));
     }
     if (s.phase === 'waiting') return { events, record: false };
   }
 
   // Running from here on.
+  const course = courseFor(pkg, s);
   const dFinish = distanceM(f.lat, f.lon, course.finish.lat, course.finish.lon);
   if (good && dFinish > Math.max(2 * r, r + 10)) s.leftFinish = true;
 
@@ -228,7 +272,7 @@ export function onFix(s: RunState, pkg: CoursePackage, f: Fix): { events: Engine
       }
     }
 
-    if (course.finish.mode === 'punch' && dFinish <= r && finishArmed(s, pkg)) {
+    if (pkg.course.finish.mode === 'punch' && dFinish <= r && finishArmed(s, pkg)) {
       events.push(...end(s, f.t, 'finish_punch', f, dFinish, course.finish.code));
     }
   }
@@ -270,6 +314,7 @@ export function tick(s: RunState, pkg: CoursePackage, now: number): EngineEvent[
 
 /** Codes still to visit, in display order (for the run screen). */
 export function remaining(s: RunState, pkg: CoursePackage): string[] {
-  if (pkg.course.ordered) return pkg.course.controls.slice(s.nextIndex).map((c) => c.code);
-  return pkg.course.controls.map((c) => c.code).filter((c) => !s.punched.includes(c));
+  const course = courseFor(pkg, s);
+  if (course.ordered) return course.controls.slice(s.nextIndex).map((c) => c.code);
+  return course.controls.map((c) => c.code).filter((c) => !s.punched.includes(c));
 }

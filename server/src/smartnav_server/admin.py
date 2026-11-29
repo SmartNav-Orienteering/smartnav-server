@@ -28,7 +28,7 @@ from .maps import map_config
 from .packages import build_package, course_from_event, latest_version, publish_version
 from .people import DEFAULT_AGE_CLASSES, clean_name, name_key
 from .plugins import get_event_type, registry
-from .scoring import get_setting, rank_event, rescore_event, score_submission
+from .scoring import STATUS_NAMES, get_setting, rank_event, rescore_event, score_submission, status_override, visited_codes
 from .web import flash, parse_local, render
 
 router = APIRouter(prefix="/admin")
@@ -37,6 +37,20 @@ TIMEZONES = [
     "Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Australia/Adelaide",
     "Australia/Darwin", "Australia/Perth", "Australia/Hobart", "Pacific/Auckland", "Europe/London", "UTC",
 ]
+
+
+def plus_months(dt, months: int):
+    """Same day and time `months` later (end of month if that day is missing)."""
+    import calendar
+
+    y, m = divmod(dt.month - 1 + months, 12)
+    year, month = dt.year + y, m + 1
+    day = min(dt.day, calendar.monthrange(year, month)[1])
+    return dt.replace(year=year, month=month, day=day)
+
+
+#: How long a new event stays open.
+OPEN_MONTHS = 12
 
 
 def back(url: str) -> RedirectResponse:
@@ -238,6 +252,7 @@ def event_create(
     event_id: str = Form(""),
     event_type: str = Form(...),
     folder_id: str = Form(""),
+    start_anywhere: bool = Form(False),
     user: User = Depends(current_user),
     db: Session = Depends(get_session),
 ):
@@ -250,6 +265,9 @@ def event_create(
     et = get_event_type(event_type)
     if et is None:
         raise HTTPException(400, "Unknown event type")
+    if start_anywhere and et.ordered:
+        flash(request, f"Start anywhere is only for courses in any order, not a {et.name.lower()}.", "error")
+        return back("/admin/events/new")
     now = utcnow().replace(second=0, microsecond=0)
     ev = Event(
         id=eid,
@@ -259,7 +277,8 @@ def event_create(
         event_type=event_type,
         params=et.default_params(),
         opens_at=now,
-        closes_at=now + timedelta(days=7),
+        closes_at=plus_months(now, OPEN_MONTHS),
+        start_anywhere=bool(start_anywhere),
         timezone=get_setting(db, "timezone", "Australia/Sydney"),
         punch_radius_m=float(get_setting(db, "default_radius_m", 15)),
         time_limit_min=60 if event_type == "score" else None,
@@ -345,6 +364,7 @@ def event_details(
     punch_radius_m: float = Form(15),
     start_mode: str = Form("punch"),
     finish_mode: str = Form("punch"),
+    start_anywhere: bool = Form(False),
     user: User = Depends(current_user),
     db: Session = Depends(get_session),
 ):
@@ -362,6 +382,14 @@ def event_details(
         return back(f"/admin/events/{event_id}")
     ev.time_limit_min = float(time_limit_min) if time_limit_min.strip() else None
     ev.punch_radius_m = max(3.0, min(100.0, punch_radius_m))
+    et = get_event_type(ev.event_type)
+    if start_anywhere and et and et.ordered:
+        flash(request, "Start anywhere is only for courses in any order, so it has been turned off.", "error")
+        start_anywhere = False
+    ev.start_anywhere = bool(start_anywhere)
+    if ev.start_anywhere:
+        # The run starts on reaching any control and finishes back there.
+        start_mode = "punch"
     if ev.start:
         ev.start = {**ev.start, "mode": start_mode}
     if ev.finish or ev.start:
@@ -416,6 +444,10 @@ async def event_import(
         msg.append("map image")
     if course and course.skipped:
         msg.append("skipped (no point): " + ", ".join(course.skipped[:10]))
+    if course and (course.controls or course.start) and ev.control_moves:
+        # A new course replaces earlier position corrections.
+        ev.control_moves = None
+        msg.append("earlier control moves cleared")
     audit(db, user, "import course", ev.id, file.filename or "")
     db.commit()
     flash(request, "Imported: " + "; ".join(msg) if msg else "Nothing was imported.")
@@ -533,6 +565,121 @@ def event_publish(request: Request, event_id: str, user: User = Depends(current_
     db.commit()
     flash(request, "Event published." + (f" {rescored} run(s) rescored." if rescored else ""))
     return back(f"/admin/events/{event_id}")
+
+
+def _has_unpublished_changes(ev: Event) -> bool:
+    latest = latest_version(ev)
+    if ev.status != "published" or latest is None or not ev.start:
+        return False
+    return latest.package_hash != build_package(ev, get_settings().base_url)["package_hash"] or (
+        latest.params != (ev.params or {})
+    )
+
+
+@router.post("/events/{event_id}/closes", dependencies=[Depends(check_csrf)])
+def event_closes(request: Request, event_id: str, closes_at: str = Form(...), user: User = Depends(current_user),
+                 db: Session = Depends(get_session)):
+    """Change the closing date straight away, without touching other edits."""
+    ev = get_event(db, event_id)
+    pending = _has_unpublished_changes(ev)
+    try:
+        new = parse_local(closes_at, ev.timezone)
+    except ValueError:
+        flash(request, "Please enter a valid closing date and time.", "error")
+        return back(f"/admin/events/{event_id}")
+    if new <= ev.opens_at:
+        flash(request, "The closing date must be after the event opens.", "error")
+        return back(f"/admin/events/{event_id}")
+    from .web import local
+
+    old = local(ev.closes_at, ev.timezone, "%d %b %Y %H:%M")
+    ev.closes_at = new
+    msg = f"Closing date changed to {local(new, ev.timezone, '%d %b %Y %H:%M')}."
+    if ev.status == "published" and not pending:
+        publish_version(db, ev, get_settings().base_url)
+        msg += " Phones get the new date when they next refresh the event."
+    elif pending:
+        msg += " Publish your other changes to send the new date to phones."
+    rescore_event(db, ev)  # runs outside the window are flagged against the new date
+    audit(db, user, "change closing date", ev.id, f"{old} → {local(new, ev.timezone, '%d %b %Y %H:%M')}")
+    db.commit()
+    flash(request, msg)
+    return back(f"/admin/events/{event_id}")
+
+
+def _course_point(ev: Event, code: str) -> dict | None:
+    if code == "S":
+        return ev.start
+    if code == "F":
+        return ev.finish or ev.start
+    return next((c for c in ev.controls if c["code"] == code), None)
+
+
+@router.get("/events/{event_id}/controls/{code}/move")
+def control_move_form(request: Request, event_id: str, code: str, user: User = Depends(current_user),
+                      db: Session = Depends(get_session)):
+    ev = get_event(db, event_id)
+    p = _course_point(ev, code)
+    if p is None:
+        raise HTTPException(404, "No such control")
+    recent = sorted(ev.submissions, key=lambda s: s.received_at, reverse=True)[:12]
+    cfg = map_config(ev, recent)
+    cfg["pick"] = {"code": code, "lat": p["lat"], "lon": p["lon"]}
+    cfg["keepCourseView"] = True
+    label = {"S": "the start", "F": "the finish"}.get(code, f"control {code}")
+    return render(request, "admin/control_move.html", ev=ev, code=code, label=label, point=p,
+                  moved=(ev.control_moves or {}).get(code), n_tracks=len(recent), map_cfg=cfg,
+                  pending=_has_unpublished_changes(ev))
+
+
+@router.post("/events/{event_id}/controls/{code}/move", dependencies=[Depends(check_csrf)])
+def control_move(request: Request, event_id: str, code: str, lat: float = Form(...), lon: float = Form(...),
+                 user: User = Depends(current_user), db: Session = Depends(get_session)):
+    """Correct a control's position, then rescore every run of the event."""
+    ev = get_event(db, event_id)
+    p = _course_point(ev, code)
+    if p is None:
+        raise HTTPException(404, "No such control")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        flash(request, "That is not a valid position.", "error")
+        return back(f"/admin/events/{event_id}/controls/{code}/move")
+    pending = _has_unpublished_changes(ev)
+    old = (p["lat"], p["lon"])
+    lat, lon = round(lat, 6), round(lon, 6)
+    from smartnav_sdk.geo import distance_m
+
+    moved_m = distance_m(old[0], old[1], lat, lon)
+    codes = [code]
+    if code == "S":
+        finish_same = ev.finish is None or (ev.finish["lat"], ev.finish["lon"]) == old
+        ev.start = {**ev.start, "lat": lat, "lon": lon}
+        if ev.finish is not None and finish_same:
+            ev.finish = {**ev.finish, "lat": lat, "lon": lon}
+            codes.append("F")
+    elif code == "F":
+        ev.finish = {**(ev.finish or {**ev.start, "code": "F"}), "lat": lat, "lon": lon}
+    else:
+        ev.controls = [{**c, "lat": lat, "lon": lon} if c["code"] == code else c for c in ev.controls]
+    if ev.versions:
+        # Runs on every course version are scored with the corrected position.
+        moves = dict(ev.control_moves or {})
+        for k in codes:
+            moves[k] = {"lat": lat, "lon": lon, "from_lat": old[0], "from_lon": old[1],
+                        "at": utcnow().isoformat(), "by": user.name}
+        ev.control_moves = moves
+    msg = f"Moved {code} by {moved_m:.0f} m."
+    if ev.status == "published" and not pending:
+        publish_version(db, ev, get_settings().base_url, kind="correction")
+        msg += " Phones get the new position when they next refresh the event."
+    elif pending:
+        msg += " Publish your other changes to send it to phones."
+    n = rescore_event(db, ev)
+    if n:
+        msg += f" {n} run(s) re-evaluated."
+    audit(db, user, f"move control {code}", ev.id, f"{old[0]:.6f},{old[1]:.6f} → {lat:.6f},{lon:.6f} ({moved_m:.0f} m)")
+    db.commit()
+    flash(request, msg)
+    return back(f"/admin/events/{event_id}#course")
 
 
 @router.post("/events/{event_id}/status", dependencies=[Depends(check_csrf)])
@@ -663,8 +810,20 @@ def run_page(request: Request, sub_id: str, user: User = Depends(current_user), 
         select(Submission).where(Submission.event_id == ev.id, Submission.name_key == sub.name_key,
                                  Submission.id != sub.id).order_by(Submission.started_at)
     ).all()
+    # Step through every run of the event in results order.
+    entries, _ = rank_event(db, ev)
+    order = [x.sub.id for e in entries for x in (e, *e.repeats)]
+    i = order.index(sub.id) if sub.id in order else -1
+    nav = {
+        "prev": order[i - 1] if i > 0 else None,
+        "next": order[i + 1] if 0 <= i < len(order) - 1 else None,
+        "pos": i + 1,
+        "count": len(order),
+    }
     return render(request, "admin/run.html", sub=sub, ev=ev, overrides=overrides, history=history,
-                  others=others, map_cfg=map_config(ev, [sub]))
+                  others=others, map_cfg=map_config(ev, [sub]), nav=nav,
+                  override=status_override(sub), status_names=STATUS_NAMES,
+                  visited=visited_codes(sub.result))
 
 
 def _get_sub(db, sub_id) -> Submission:
@@ -728,6 +887,33 @@ def run_rename(
     return back(f"/admin/runs/{sub_id}")
 
 
+@router.post("/runs/{sub_id}/status", dependencies=[Depends(check_csrf)])
+def run_status(
+    request: Request,
+    sub_id: str,
+    status: str = Form(""),
+    reason: str = Form(""),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_session),
+):
+    """Set the result status by hand (or go back to the computed status)."""
+    sub = _get_sub(db, sub_id)
+    if status not in ("", *STATUS_NAMES):
+        raise HTTPException(400, "Bad status")
+    sub.status_override = status or None
+    sub.override_reason = reason.strip() if status else ""
+    sub.disqualified = status == "dsq"
+    sub.dsq_reason = sub.override_reason if status == "dsq" else ""
+    if status:
+        sub.reviewed = True  # a decision by the organiser settles the review
+    score_submission(db, sub)
+    label = STATUS_NAMES.get(status, "as worked out from the track")
+    audit(db, user, f"set status {label}", sub.id, reason.strip())
+    db.commit()
+    flash(request, f"Result status: {label}." if status else "Result status now comes from the track again.")
+    return back(f"/admin/runs/{sub_id}")
+
+
 @router.post("/runs/{sub_id}/dsq", dependencies=[Depends(check_csrf)])
 def run_dsq(
     request: Request,
@@ -740,6 +926,8 @@ def run_dsq(
     sub = _get_sub(db, sub_id)
     sub.disqualified = action == "dsq"
     sub.dsq_reason = reason.strip() if sub.disqualified else ""
+    sub.status_override = "dsq" if sub.disqualified else None
+    sub.override_reason = sub.dsq_reason
     score_submission(db, sub)
     audit(db, user, "disqualify" if sub.disqualified else "reinstate", sub.id, reason.strip())
     db.commit()

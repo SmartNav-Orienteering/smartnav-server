@@ -3,7 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { Banner, Button, C, Card, H1, P, Row, Screen, useLive } from '../components/ui';
-import { clock, dateTime } from '../core/format';
+import { clock, dateTime, visitedText } from '../core/format';
 import { getRun } from '../services/store';
 import { hasSavedFile, processQueue, refreshResult, uploadNow } from '../services/uploader';
 
@@ -38,6 +38,9 @@ export default function Result() {
   }
   const res = rec.result;
   const scored = res && (res.status === 'scored' || res.status === 'needs_review');
+  // Missed controls are not shown; the summary says what is missing.
+  const shownControls = (res?.controls ?? []).filter((c) => c.status !== 'missed');
+  const order = visitedText(res?.visited, res?.summary?.start_control);
 
   async function upload(confirmPractice: boolean) {
     const go = async () => {
@@ -116,6 +119,7 @@ export default function Result() {
           {res!.status === 'needs_review' || res!.provisional ? (
             <P muted>Provisional — the organiser will review this run.</P>
           ) : null}
+          {order ? <P>Order visited: {order}</P> : null}
           {(res!.messages ?? []).map((m, i) => (
             <P key={'m' + i} muted>
               {m}
@@ -124,9 +128,9 @@ export default function Result() {
         </Card>
       ) : null}
 
-      {scored && res!.controls?.length ? (
+      {scored && shownControls.length ? (
         <Card>
-          {res!.controls.map((c, i) => (
+          {shownControls.map((c, i) => (
             <Row
               key={i}
               label={c.code}

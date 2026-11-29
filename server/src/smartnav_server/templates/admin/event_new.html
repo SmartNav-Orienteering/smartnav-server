@@ -10,11 +10,12 @@
   <input id="eid" name="event_id" type="text" placeholder="e.g. 2026-10-harcourt-hill" pattern="[a-z0-9-]*">
   <label for="type">Event type</label>
   <select id="type" name="event_type">{% for id, t in types.items() %}<option value="{{ id }}">{{ t.name }}: {{ t.description }}</option>{% endfor %}</select>
+  <label class="check"><input type="checkbox" name="start_anywhere" value="true"> Start anywhere <span class="hint">score and scatter courses: participants start at any control, which becomes their start and finish; the start site takes over that control's number</span></label>
   <label for="folder">Folder</label>
   <select id="folder" name="folder_id"><option value="">(none)</option>
     {% for f, label in folders %}<option value="{{ f.id }}" {% if folder_id == f.id %}selected{% endif %}>{{ label }}{% if f.is_series %} (series){% endif %}</option>{% endfor %}
   </select>
   <div class="actions"><button class="btn btn-primary">Create event</button></div>
-  <p class="small muted">The event starts as a draft. You can import the course and set dates before publishing.</p>
+  <p class="small muted">The event starts as a draft, open from now for 12 months. You can import the course and change the dates before publishing.</p>
 </form>
 {% endblock %}

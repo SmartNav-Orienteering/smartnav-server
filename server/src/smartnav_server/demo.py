@@ -31,7 +31,7 @@ def _iso(d):
     return d.strftime("%Y-%m-%dT%H:%M:%S.") + f"{d.microsecond // 1000:03d}Z"
 
 
-def _doc(run, ev, pkg_hash, name, club, yob):
+def _doc(run, ev, pkg_hash, name, club, yob, start_control=None):
     import uuid
 
     t0 = run.track[0].t
@@ -47,7 +47,8 @@ def _doc(run, ev, pkg_hash, name, club, yob):
         "participant": {"name": name, "club": club, "year_of_birth": str(yob)},
         "device": {"platform": "android", "app_version": "demo"},
         "activity": {"started_at": _iso(run.started_at), "ended_at": _iso(run.ended_at),
-                     "start_method": "punch", "end_reason": run.end_reason},
+                     "start_method": "punch", "end_reason": run.end_reason,
+                     **({"start_control": start_control} if start_control else {})},
         "punches": [{"code": p.code, "t": _iso(p.t)} for p in run.phone_punches],
         "track": {"epoch": _iso(t0), "fields": ["dt_ms", "lat", "lon", "acc_m", "alt_m"], "points": pts},
     }
@@ -67,14 +68,18 @@ def create_demo(db) -> list[str]:
          {"points": {"31": 10, "32": 20, "33": 20, "34": 30, "35": 30}, "default_points": 10,
           "late_penalty_per_minute": 10, "disqualify_after_min": 30, "finish_required": True}, 20, None),
         ("demo-scatter", "Demo Scatter Course", "scatter", {"controls_required": 3, "finish_required": True}, None, None),
+        ("demo-score-anywhere", "Demo Score Course (start anywhere)", "score",
+         {"points": {"31": 10, "32": 20, "33": 20, "34": 30, "35": 30}, "default_points": 10,
+          "late_penalty_per_minute": 10, "disqualify_after_min": 30, "finish_required": True}, 20, None),
     ]
     for i, (eid, name, et, params, limit, order) in enumerate(specs):
+        anywhere = eid.endswith("anywhere")
         if db.get(Event, eid):
             continue
         ev = Event(id=eid, name=name, club="Example OC", folder_id=folder.id, event_type=et, params=params,
                    opens_at=now - timedelta(days=10 - i), closes_at=now + timedelta(days=20),
                    time_limit_min=limit, punch_radius_m=15, start=dict(START), finish={**START, "code": "F"},
-                   controls=CONTROLS, status="published")
+                   controls=CONTROLS, status="published", start_anywhere=anywhere)
         db.add(ev)
         db.flush()
         v = publish_version(db, ev, base)
@@ -90,9 +95,16 @@ def create_demo(db) -> list[str]:
             else:
                 rnd.shuffle(codes)
                 route = codes[: rnd.randint(2, 5)]
-            run = walk(course, ["S", *route, "F"], speed_mps=rnd.uniform(1.6, 3.4),
-                       start=ev.opens_at + timedelta(days=1, hours=j))
-            accept_submission(db, ev.id, _doc(run, ev, v.package_hash, pname, club, yob))
+            first, last = "S", "F"
+            if anywhere:
+                # Start at a control; the start site then counts as that control.
+                first = last = route.pop(0) if len(route) > 2 else "S"
+                if first != "S" and rnd.random() < 0.7:
+                    route.insert(rnd.randint(0, len(route)), "S")
+            run = walk(course, [first, *route, last], speed_mps=rnd.uniform(1.6, 3.4),
+                       start=ev.opens_at + timedelta(days=1, hours=j), phone_punches=not anywhere)
+            accept_submission(db, ev.id, _doc(run, ev, v.package_hash, pname, club, yob,
+                                              start_control=first if anywhere else None))
         # a repeat run by the first person
         run = walk(course, ["S", *(order or ["31", "32", "35"]), "F"], speed_mps=3.8,
                    start=ev.opens_at + timedelta(days=3))

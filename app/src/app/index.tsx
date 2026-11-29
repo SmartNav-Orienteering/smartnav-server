@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Banner, Button, C, Card, H2, P, Screen, useLive, useNow } from '../components/ui';
 import { dateTime, eventTypeLabel } from '../core/format';
-import { eventKey, getEvents, getRuns, removeEvent, type RunRecord } from '../services/store';
+import { eventKey, getEvents, getProfile, getRuns, hasValidProfile, removeEvent, type RunRecord } from '../services/store';
 import { getActive } from '../services/tracker';
 
 function runStatus(r: RunRecord): { text: string; color: string } {
@@ -25,14 +25,36 @@ export default function Home() {
   );
 
   const now = useNow(60_000);
+  const profile = getProfile();
+  const ready = hasValidProfile();
+  const go = (next: 'scan' | 'add') =>
+    ready ? router.push(`/${next}`) : router.push({ pathname: '/profile', params: { next } });
   const events = Object.values(getEvents()).sort((a, b) => b.fetched_at.localeCompare(a.fetched_at));
   const runs = getRuns();
   const waiting = runs.filter((r) => r.upload === 'pending' || r.upload === 'uploading').length;
 
   return (
     <Screen>
-      <Button title="Scan event QR code" hint="The code is on your paper map" onPress={() => router.push('/scan')} />
-      <Button title="Find an event" kind="secondary" onPress={() => router.push('/add')} />
+      {ready ? (
+        <Pressable onPress={() => router.push('/profile')}>
+          <Card>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexShrink: 1 }}>
+                <Text style={{ color: C.text, fontSize: 18, fontWeight: '700' }}>{profile.values.name}</Text>
+                <P muted>
+                  {[profile.values.club, `born ${profile.values.year_of_birth}`].filter(Boolean).join(' · ')}
+                </P>
+              </View>
+              <Text style={{ color: C.accent, fontSize: 16, fontWeight: '600' }}>Edit</Text>
+            </View>
+          </Card>
+        </Pressable>
+      ) : (
+        <Banner kind="warn">Set up your profile before loading an event: your name, club, year of birth and permission to publish your results.</Banner>
+      )}
+      {!ready ? <Button title="Set up your profile" onPress={() => router.push('/profile')} /> : null}
+      <Button title="Scan event QR code" hint="The code is on your paper map" onPress={() => go('scan')} disabled={!ready} />
+      <Button title="Find an event" kind="secondary" onPress={() => go('add')} disabled={!ready} />
 
       {waiting ? (
         <Banner kind="warn">
