@@ -1,11 +1,11 @@
 // Uploads finished runs with automatic retry, then fetches the scored result.
 // A run's file is kept until the server has accepted it.
 
-import { ApiFailure, getResult, postSubmission } from '../core/api';
+import { ApiFailure, getResult, postSubmission, uploadTargets } from '../core/api';
 import { retryDelayMs } from '../core/submission';
 import type { ResultDoc, Submission } from '../core/types';
 import { readJson, remove } from './storage';
-import { getRun, getRuns, updateRun, type RunRecord } from './store';
+import { getEvent, getRun, getRuns, removeRun, updateRun, type RunRecord } from './store';
 
 let busy = false;
 
@@ -26,24 +26,35 @@ async function uploadOne(rec: RunRecord) {
     return;
   }
   updateRun(rec.submissionId, { upload: 'uploading' });
-  try {
-    const { result } = await postSubmission(rec.submitUrl, sub);
-    updateRun(rec.submissionId, resultPatch(result));
-    remove(`sub-${rec.submissionId}.json`);
-  } catch (e) {
-    const f = e instanceof ApiFailure ? e : new ApiFailure(String(e), 'retry', null);
-    if (f.kind === 'retry') {
-      const wait = f.retryAfterS ? f.retryAfterS * 1000 : retryDelayMs(rec.attempts);
-      updateRun(rec.submissionId, {
-        upload: 'pending',
-        attempts: rec.attempts + 1,
-        nextAttemptAt: Date.now() + wait,
-        message: f.message,
-      });
-    } else {
-      // Keep the file so it can be retried or sent to the organiser.
-      updateRun(rec.submissionId, { upload: 'failed', message: f.message });
+  // If the address saved with the run can't be reached (e.g. the club has
+  // since changed its server address), try the newer addresses too.
+  const targets = uploadTargets(rec.submitUrl, getEvent(rec.eventKey)?.package.server.submit_url, rec.server, rec.eventId);
+  let f: ApiFailure | null = null;
+  for (const url of targets) {
+    try {
+      const { result } = await postSubmission(url, sub);
+      updateRun(rec.submissionId, { ...resultPatch(result), submitUrl: url, server: serverOf(url, rec.server) });
+      remove(`sub-${rec.submissionId}.json`);
+      return;
+    } catch (e) {
+      f = e instanceof ApiFailure ? e : new ApiFailure(String(e), 'retry', null);
+      // Only an unreachable address is worth trying elsewhere; a server that
+      // answered has given its verdict.
+      if (f.status != null) break;
     }
+  }
+  if (!f) return;
+  if (f.kind === 'retry') {
+    const wait = f.retryAfterS ? f.retryAfterS * 1000 : retryDelayMs(rec.attempts);
+    updateRun(rec.submissionId, {
+      upload: 'pending',
+      attempts: rec.attempts + 1,
+      nextAttemptAt: Date.now() + wait,
+      message: f.message,
+    });
+  } else {
+    // Keep the file so it can be retried or discarded.
+    updateRun(rec.submissionId, { upload: 'failed', message: f.message });
   }
 }
 
@@ -70,6 +81,17 @@ export async function processQueue(opts: { force?: boolean } = {}) {
   } finally {
     busy = false;
   }
+}
+
+function serverOf(submitUrl: string, fallback: string): string {
+  const i = submitUrl.indexOf('/v1/');
+  return i > 0 ? submitUrl.slice(0, i) : fallback;
+}
+
+/** Throw away a run that hasn't been uploaded: its saved file and its entry. */
+export function discardRun(id: string) {
+  remove(`sub-${id}.json`);
+  removeRun(id);
 }
 
 /** Upload one run now, including a practice run or one that failed. */

@@ -96,6 +96,10 @@ export function saveRun(rec: RunRecord) {
   writeJson('runs.json', all.slice(0, 200));
   changed();
 }
+export function removeRun(id: string) {
+  writeJson('runs.json', getRuns().filter((r) => r.submissionId !== id));
+  changed();
+}
 export function updateRun(id: string, patch: Partial<RunRecord>) {
   const all = getRuns();
   const i = all.findIndex((r) => r.submissionId === id);

@@ -1,6 +1,6 @@
 import { ungzip } from 'pako';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { postSubmission, fetchPackage, serverFromSubmitUrl, ApiFailure } from '../api';
+import { postSubmission, fetchPackage, serverFromSubmitUrl, ApiFailure, uploadTargets } from '../api';
 import { courseFor, EngineEvent, finishArmed, nearestStart, newRun, onFix, remaining, resume, start, tick } from '../engine';
 import { visitedText } from '../format';
 import { distanceM } from '../geo';
@@ -285,5 +285,22 @@ describe('visitedText', () => {
     expect(visitedText(['31', '32'], '32')).toBe('From 32: 31 → 32');
     expect(visitedText(['31'], 'S')).toBe('31');
     expect(visitedText([], '32')).toBe('');
+  });
+});
+
+describe('uploadTargets', () => {
+  it('tries the saved address, then the latest course, then the server', () => {
+    expect(
+      uploadTargets(
+        'http://192.168.1.103:8000/v1/events/ainslie/submissions',
+        'https://club.org:8443/v1/events/ainslie/submissions',
+        'https://club.org:8443/',
+        'ainslie',
+      ),
+    ).toEqual([
+      'http://192.168.1.103:8000/v1/events/ainslie/submissions',
+      'https://club.org:8443/v1/events/ainslie/submissions',
+    ]);
+    expect(uploadTargets('a', null, 'https://x', 'e 1')).toEqual(['a', 'https://x/v1/events/e%201/submissions']);
   });
 });

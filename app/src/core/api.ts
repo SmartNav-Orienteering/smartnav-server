@@ -101,6 +101,16 @@ export function getResults(server: string, eventId: string) {
   return getJson<ResultsDoc>(`${server}/v1/events/${encodeURIComponent(eventId)}/results`);
 }
 
+/**
+ * Where to try uploading a run, in order: the address saved with the run,
+ * the address in the latest copy of the event's course, and the server the
+ * phone downloaded the event from. Repeats are dropped.
+ */
+export function uploadTargets(saved: string, latestPackageUrl: string | null | undefined, server: string, eventId: string): string[] {
+  const fromServer = `${server.replace(/\/+$/, '')}/v1/events/${encodeURIComponent(eventId)}/submissions`;
+  return [saved, latestPackageUrl, fromServer].filter((u, i, all): u is string => !!u && all.indexOf(u) === i);
+}
+
 /** Server origin for a package, taken from its submit URL. */
 export function serverFromSubmitUrl(submitUrl: string): string {
   const i = submitUrl.indexOf('/v1/');

@@ -5,7 +5,7 @@ import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { Banner, Button, C, Card, H1, P, Row, Screen, useLive } from '../components/ui';
 import { clock, dateTime, visitedText } from '../core/format';
 import { getRun } from '../services/store';
-import { hasSavedFile, processQueue, refreshResult, uploadNow } from '../services/uploader';
+import { discardRun, hasSavedFile, processQueue, refreshResult, uploadNow } from '../services/uploader';
 
 const controlStatus: Record<string, string> = {
   ok: '✓',
@@ -79,7 +79,7 @@ export default function Result() {
         <Card>
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
             <ActivityIndicator color={C.accent} />
-            <P>{rec.upload === 'uploading' ? 'Uploading…' : 'Waiting to upload'}</P>
+            <P>{rec.upload === 'uploading' ? 'Uploading…' : 'Waiting for upload'}</P>
           </View>
           {rec.message ? <P muted>{rec.message}</P> : null}
           <P muted>Your run is saved on this phone. SmartNav keeps trying whenever the app is open.</P>
@@ -155,6 +155,26 @@ export default function Result() {
           />
           <Button title="Refresh result" kind="secondary" onPress={() => refreshResult(rec.submissionId)} />
         </>
+      ) : null}
+      {rec.upload !== 'uploaded' ? (
+        <Button
+          title="Discard this run"
+          kind="danger"
+          hint="Deletes it from this phone without uploading"
+          onPress={() =>
+            Alert.alert('Discard this run?', 'It will be deleted from this phone and never uploaded. This can’t be undone.', [
+              { text: 'Keep it', style: 'cancel' },
+              {
+                text: 'Discard',
+                style: 'destructive',
+                onPress: () => {
+                  discardRun(rec.submissionId);
+                  router.replace('/');
+                },
+              },
+            ])
+          }
+        />
       ) : null}
       <Button title="Home" kind="secondary" onPress={() => router.replace('/')} />
     </Screen>

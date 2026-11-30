@@ -8,7 +8,7 @@ import { getActive } from '../services/tracker';
 
 function runStatus(r: RunRecord): { text: string; color: string } {
   if (r.upload === 'not_uploaded') return { text: 'Practice run (not uploaded)', color: C.muted };
-  if (r.upload === 'pending' || r.upload === 'uploading') return { text: 'Waiting to upload', color: C.warn };
+  if (r.upload === 'pending' || r.upload === 'uploading') return { text: 'Waiting for upload', color: C.warn };
   if (r.upload === 'failed') return { text: 'Upload failed', color: C.bad };
   const res = r.result;
   if (!res || res.status === 'queued') return { text: 'Uploaded, being scored', color: C.muted };
@@ -58,7 +58,7 @@ export default function Home() {
 
       {waiting ? (
         <Banner kind="warn">
-          {waiting === 1 ? '1 run is' : `${waiting} runs are`} waiting to upload. SmartNav keeps trying whenever the app is open.
+          {waiting === 1 ? '1 run is' : `${waiting} runs are`} waiting for upload. SmartNav keeps trying whenever the app is open. Tap a run to try now or discard it.
         </Banner>
       ) : null}
 
