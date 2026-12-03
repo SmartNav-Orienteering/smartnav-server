@@ -40,6 +40,35 @@ export function hasValidProfile(): boolean {
   return profileValid(getProfile());
 }
 
+// ---------- club servers ----------
+export interface SavedServer {
+  url: string;
+  name: string;
+  addedAt: string;
+  lastCheck?: { at: string; ok: boolean; warnings: number };
+}
+
+export function getServers(): SavedServer[] {
+  return readJson<SavedServer[]>('servers.json', []);
+}
+export function getServer(url: string): SavedServer | null {
+  return getServers().find((s) => s.url === url) ?? null;
+}
+/** Add a server, or update its name and last check if already saved. */
+export function saveServer(s: Omit<SavedServer, 'addedAt'> & { addedAt?: string }) {
+  const all = getServers();
+  const i = all.findIndex((x) => x.url === s.url);
+  if (i >= 0) all[i] = { ...all[i], ...s, addedAt: all[i].addedAt };
+  else all.push({ ...s, addedAt: s.addedAt ?? new Date().toISOString() });
+  all.sort((a, b) => a.name.localeCompare(b.name));
+  writeJson('servers.json', all);
+  changed();
+}
+export function removeServer(url: string) {
+  writeJson('servers.json', getServers().filter((s) => s.url !== url));
+  changed();
+}
+
 // ---------- joined events ----------
 export const eventKey = (server: string, eventId: string) => `${server}|${eventId}`;
 
@@ -53,7 +82,20 @@ export function saveEvent(ev: JoinedEvent) {
   const all = getEvents();
   all[eventKey(ev.server, ev.event_id)] = ev;
   writeJson('events.json', all);
+  // Remember the club's server so its other events can be browsed later.
+  if (!getServer(ev.server)) saveServer({ url: ev.server, name: ev.package.event.club || hostOf(ev.server) });
   changed();
+}
+
+/** Add the clubs of events already on the phone (from before Club servers existed). */
+export function backfillServers() {
+  for (const ev of Object.values(getEvents())) {
+    if (!getServer(ev.server)) saveServer({ url: ev.server, name: ev.package.event.club || hostOf(ev.server) });
+  }
+}
+
+export function hostOf(url: string): string {
+  return url.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
 }
 export function removeEvent(key: string) {
   const all = getEvents();

@@ -50,13 +50,29 @@ Free, but it exposes the NAS directly to the internet, so keep DSM up to date.
 4. On your router, forward port 443 to the NAS.
 5. Set `SMARTNAV_BASE_URL=https://yourclub.synology.me` in `.env` and restart the project.
 
+### If your internet provider blocks ports 80 and 443
+
+Some home internet plans block incoming connections on ports 80 and 443 (iiNet does by default, and won't always lift it). Forward another port instead, for example external **8443** to the NAS's port **443**, and include the port in the address: `SMARTNAV_BASE_URL=https://yourclub.synology.me:8443`. The Let's Encrypt certificate still works, because Synology checks `synology.me` addresses without port 80.
+
+### Check phones can connect
+
+1. Open the admin site's **Settings** page. Under **Phone connection** it shows the address phones are given, and warns if it uses http or a home-network address (such as `192.168.x.x`), which phones on mobile data can't reach.
+2. On a phone with mobile data on and Wi-Fi off, open the SmartNav app, go to **Club servers**, enter your address and tap **Test connection** (or scan the QR code on the Settings page). Every line should show a tick; fix anything marked "!" or "✗".
+3. After changing `SMARTNAV_BASE_URL`, publish each event again so its course carries the new address, and reprint its QR code.
+
 ## 5. Back up
 
 Everything SmartNav stores is in `docker/smartnav/data`: the database, every submitted run, and the map images. Tracks are kept indefinitely, so include this folder in **Hyper Backup**, ideally with a copy off-site (USB drive kept elsewhere, or a cloud destination).
 
 ## 6. Updating
 
-Download the new version, replace the files in `docker/smartnav` **except** `data` and `.env`, then in Container Manager stop the project and choose **Build** again.
+Download the new version and replace the files in `docker/smartnav` **except** `data` and `.env`. Then, in Container Manager:
+
+1. **Project** > **smartnav** > **Stop**, then **Action** > **Clean** (removes the container; your data is safe in `data`).
+2. **Image**: delete **smartnav-server**. Container Manager's Build reuses an existing image, so without this step it keeps running the old code.
+3. **Project** > **smartnav** > **Action** > **Build**. It builds the new image and starts the server. The database upgrades itself on first start.
+
+After changing only `.env`, steps 1 and 3 are enough.
 
 ## Adding club plugins
 

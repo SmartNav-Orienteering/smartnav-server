@@ -4,7 +4,8 @@ import { postSubmission, fetchPackage, serverFromSubmitUrl, ApiFailure, uploadTa
 import { courseFor, EngineEvent, finishArmed, nearestStart, newRun, onFix, remaining, resume, start, tick } from '../engine';
 import { visitedText } from '../format';
 import { distanceM } from '../geo';
-import { normaliseServer, parseEventLink } from '../links';
+import { normaliseServer, parseEventLink, parseServerLink } from '../links';
+import { checkServer } from '../servers';
 import { cleanProfile, profileProblems, profileValid } from '../profile';
 import { simulatedFixes, simulatedRoute } from '../simulate';
 import { buildSubmission, retryDelayMs } from '../submission';
@@ -302,5 +303,79 @@ describe('uploadTargets', () => {
       'https://club.org:8443/v1/events/ainslie/submissions',
     ]);
     expect(uploadTargets('a', null, 'https://x', 'e 1')).toEqual(['a', 'https://x/v1/events/e%201/submissions']);
+  });
+});
+
+describe('club servers', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const NOW = Date.parse('2026-12-04T00:00:00Z');
+  const info = {
+    format: 'smartnav.server', format_version: 1, name: 'Example OC', base_url: 'https://nav.example.org',
+    base_url_problems: [], server_version: '0.2.0', api_versions: [1], time: '2026-12-04T00:00:30Z', open_events: 3,
+  };
+  const serve = (routes: Record<string, { status: number; body?: unknown } | 'down'>) =>
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const r = routes[url];
+      if (!r || r === 'down') throw new TypeError('network');
+      return new Response(r.body === undefined ? 'nope' : JSON.stringify(r.body), { status: r.status });
+    }));
+
+  it('parses the add-server link', () => {
+    expect(parseServerLink('smartnav://server?url=https%3A%2F%2Fnav.example.org%2F')).toBe('https://nav.example.org');
+    expect(parseServerLink('smartnav://join?server=x&event=y')).toBeNull();
+  });
+
+  it('passes a well set-up server', async () => {
+    serve({ 'https://nav.example.org/v1/server': { status: 200, body: info } });
+    const r = await checkServer('https://nav.example.org', () => NOW);
+    expect(r.ok).toBe(true);
+    expect(r.name).toBe('Example OC');
+    expect(r.checks.map((c) => c.status)).toEqual(['pass', 'pass', 'pass', 'pass', 'pass', 'pass']);
+    expect(r.checks.at(-1)?.detail).toBe('3 open events.');
+  });
+
+  it('warns when the server hands out a different upload address (the 192.168 problem)', async () => {
+    serve({ 'https://nav.example.org/v1/server': { status: 200, body: { ...info, base_url: 'http://192.168.1.103:8000', base_url_problems: ['x'] } } });
+    const r = await checkServer('https://nav.example.org', () => NOW);
+    expect(r.ok).toBe(true);
+    const up = r.checks.find((c) => c.label === 'Upload address')!;
+    expect(up.status).toBe('warn');
+    expect(up.detail).toContain('http://192.168.1.103:8000');
+  });
+
+  it('warns about a wrong phone clock', async () => {
+    serve({ 'https://nav.example.org/v1/server': { status: 200, body: info } });
+    const r = await checkServer('https://nav.example.org', () => NOW + 10 * 60_000);
+    expect(r.checks.find((c) => c.label === 'Clock')?.status).toBe('warn');
+  });
+
+  it('fails when nothing answers', async () => {
+    serve({});
+    const r = await checkServer('https://nowhere.example.org', () => NOW);
+    expect(r.ok).toBe(false);
+    expect(r.checks.find((c) => c.label === 'Reach the server')?.status).toBe('fail');
+  });
+
+  it('fails for a website that is not SmartNav', async () => {
+    serve({ 'https://shop.example.org/v1/server': { status: 404 }, 'https://shop.example.org/v1/events': { status: 404 } });
+    const r = await checkServer('https://shop.example.org', () => NOW);
+    expect(r.ok).toBe(false);
+    expect(r.checks.find((c) => c.label === 'SmartNav server')?.status).toBe('fail');
+  });
+
+  it('accepts an older SmartNav server with a warning', async () => {
+    serve({
+      'https://old.example.org/v1/server': { status: 404, body: { error: { code: 'not_found' } } },
+      'https://old.example.org/v1/events': { status: 200, body: { format: 'smartnav.events', events: [{}, {}] } },
+    });
+    const r = await checkServer('https://old.example.org', () => NOW);
+    expect(r.ok).toBe(true);
+    expect(r.checks.find((c) => c.label === 'SmartNav server')?.status).toBe('warn');
+  });
+
+  it('refuses a server that needs a newer app', async () => {
+    serve({ 'https://nav.example.org/v1/server': { status: 200, body: { ...info, api_versions: [2] } } });
+    const r = await checkServer('https://nav.example.org', () => NOW);
+    expect(r.ok).toBe(false);
   });
 });

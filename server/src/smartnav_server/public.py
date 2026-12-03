@@ -34,8 +34,14 @@ def home(request: Request, db: Session = Depends(get_session)):
     series = db.scalars(select(Folder).where(Folder.is_series.is_(True)).order_by(Folder.name)).all()
     from .scoring import get_setting
 
+    import segno
+
+    from .config import get_settings, server_link
+
+    link = server_link(get_settings().base_url)
     return render(request, "public/home.html", events=events, series=series,
-                  club_name=get_setting(db, "club_name", ""))
+                  club_name=get_setting(db, "club_name", ""), add_link=link, server_address=get_settings().base_url,
+                  add_qr_svg=segno.make(link, error="m").svg_inline(scale=4, dark="#000"))
 
 
 @router.get("/events/{event_id}")

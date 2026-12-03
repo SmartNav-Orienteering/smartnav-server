@@ -14,6 +14,24 @@
   <div class="hint">One class per line: <code>Name, minimum age, maximum age</code>. Leave an age blank for no limit. Age is the age reached in the year of the run, worked out from the year of birth. The first matching line is used.</div>
   <div class="actions"><button class="btn btn-primary">Save settings</button></div>
 </form>
+<div class="card" id="phones">
+  <h2>Phone connection</h2>
+  <p>Phones are given this address for downloading courses and uploading runs:</p>
+  <p><code>{{ base_url }}</code></p>
+  {% if base_url_problems %}
+    <div class="flash flash-error">
+      <strong>Phones may not be able to reach this server from outside your network:</strong>
+      <ul>{% for p in base_url_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      Set <code>SMARTNAV_BASE_URL</code> in the server's <code>.env</code> file to its public https address (for example <code>https://nav.myclub.org.au</code>), then restart the server.
+    </div>
+  {% else %}
+    <p class="small muted">This looks right. Test it from a phone with <strong>Club servers → Add a club</strong> in the SmartNav app.</p>
+  {% endif %}
+  <div class="row" style="align-items:flex-start;gap:16px">
+    <div style="width:150px;background:#fff;padding:6px;border-radius:8px">{{ add_qr_svg|safe }}</div>
+    <p class="small">Participants can scan this code with the SmartNav app (or their phone camera) to add your club's server, then browse its events. It is also shown on your public results page.<br><code class="small">{{ add_link }}</code></p>
+  </div>
+</div>
 <div class="card">
   <h2>Installed event types</h2>
   <table><thead><tr><th>ID</th><th>Name</th><th>Description</th></tr></thead><tbody>

@@ -19,6 +19,25 @@ The v1 contract consists of two JSON documents: the **course package** (server t
 
 **QR onboarding.** The event QR code encodes `smartnav://join?server=https://club.example.org&event=2026-10-harcourt-hill`. The app fetches the package from that server.
 
+**Club servers.** Every club runs its own server at its own address, and the app keeps a list of them. A club's "add this server" link (and QR code, on its results website and admin Settings page) is `smartnav://server?url=https://club.example.org`; joining an event also adds its server. Before saving a server the app calls `GET /v1/server`, which returns:
+
+```json
+{
+  "format": "smartnav.server", "format_version": 1,
+  "name": "Example Orienteering Club",
+  "base_url": "https://club.example.org",
+  "base_url_problems": [],
+  "server_version": "0.2.0",
+  "api_versions": [1],
+  "time": "2026-12-04T00:00:30Z",
+  "open_events": 3,
+  "results_url": "https://club.example.org/",
+  "add_link": "smartnav://server?url=https://club.example.org"
+}
+```
+
+The app's connection test checks: the server answers; it is a SmartNav server this app supports (`api_versions` includes 1); `base_url`, the address phones are told to upload to, matches the address entered and has no `base_url_problems` (http instead of https, a home-network or localhost address, a bare IP address); the phone's clock is within 2 minutes of `time`; and how many events are open. Servers older than 0.2.0 have no `/v1/server`; the app then checks `GET /v1/events` instead and shows a warning.
+
 **Conventions**
 
 - Transport: HTTPS only, JSON in UTF-8, gzip accepted in both directions.

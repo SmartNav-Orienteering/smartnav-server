@@ -3,7 +3,7 @@
     "name": "SmartNav",
     "slug": "smartnav",
     "scheme": "smartnav",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -26,7 +26,7 @@
     },
     "android": {
       "package": "org.smartnav.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#141618",
         "foregroundImage": "./assets/android-icon-foreground.png",

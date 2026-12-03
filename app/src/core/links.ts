@@ -48,6 +48,16 @@ export function parseEventLink(text: string): EventLink | null {
   return null;
 }
 
+/**
+ * A club's "add this server" link: smartnav://server?url=<address>.
+ * Returns the server address, or null.
+ */
+export function parseServerLink(text: string): string | null {
+  const m = (text || '').trim().match(/^smartnav:\/*server\/?\?(.*)$/i);
+  if (!m) return null;
+  return cleanServer(getParam(m[1], 'url') || '');
+}
+
 /** Normalise a server address typed by a person: add https:// and drop trailing slashes. */
 export function normaliseServer(text: string): string | null {
   let t = (text || '').trim();

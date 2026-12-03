@@ -49,6 +49,38 @@ def _secret(data_dir: Path) -> str:
     return key
 
 
+def base_url_problems(url: str) -> list[str]:
+    """Why phones away from the club's own network might not reach this
+    address. Empty when the address looks right."""
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    out: list[str] = []
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https":
+        out.append("It uses http, not https. Phones need a secure (https) address.")
+    if host in ("localhost", "") or host.endswith(".local") or host.endswith(".localhost"):
+        out.append(f"'{host or url}' only works on this computer or local network.")
+    else:
+        try:
+            ip = ipaddress.ip_address(host)
+            if ip.is_private or ip.is_loopback or ip.is_link_local:
+                out.append(f"{host} is a home or club network address; phones on mobile data can't reach it.")
+            else:
+                out.append("It is a bare IP address; an https certificate needs a domain name.")
+        except ValueError:
+            pass
+    return out
+
+
+def server_link(base_url: str) -> str:
+    """Link (and QR code) that adds this server to the SmartNav app."""
+    from urllib.parse import quote
+
+    return f"smartnav://server?url={quote(base_url, safe=':/')}"
+
+
 @lru_cache
 def get_settings() -> Settings:
     data_dir = Path(os.environ.get("SMARTNAV_DATA_DIR", "data")).resolve()

@@ -6,6 +6,7 @@ const randomUUID = () => globalThis.crypto.randomUUID();
 import { describe, expect, it } from 'vitest';
 import { fetchPackage, getResult, getResults, listEvents, postSubmission } from '../src/core/api';
 import { newRun, onFix, start, tick } from '../src/core/engine';
+import { checkServer } from '../src/core/servers';
 import { simulatedFixes } from '../src/core/simulate';
 import { buildSubmission } from '../src/core/submission';
 import type { Fix } from '../src/core/types';
@@ -15,6 +16,13 @@ const server = process.env.SMARTNAV_TEST_SERVER!;
 describe.skipIf(!server)('app ↔ server', async () => {
   const events = server ? await listEvents(server) : [];
   it('lists open events', () => expect(events.length).toBeGreaterThan(0));
+
+  it('passes the connection test', async () => {
+    const r = await checkServer(server);
+    console.log(r.checks.map((c) => `${c.status} ${c.label}: ${c.detail}`).join('\n'));
+    expect(r.ok).toBe(true);
+    expect(r.checks.find((c) => c.label === 'Events')?.detail).toContain(`${events.length} open event`);
+  });
 
   for (const ev of events) {
     it(`runs ${ev.id} (${ev.event_type}) end to end`, async () => {

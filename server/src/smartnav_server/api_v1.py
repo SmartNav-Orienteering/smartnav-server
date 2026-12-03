@@ -9,7 +9,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .config import get_settings
+from . import __version__
+from .config import base_url_problems, get_settings, server_link
 from .contract import ApiError
 from .db import Event, Submission, get_session, utcnow
 from .packages import latest_version
@@ -24,6 +25,32 @@ def _public_event(db: Session, event_id: str) -> Event:
     if ev is None or ev.status == "draft":
         raise ApiError(404, "event_not_found", "This event is not known to the server.")
     return ev
+
+
+@router.get("/server")
+def server_info(db: Session = Depends(get_session)):
+    """Who this server is. The app calls this to test a connection."""
+    from .scoring import get_setting
+
+    base = get_settings().base_url
+    now = utcnow()
+    open_events = [
+        e for e in db.scalars(select(Event).where(Event.status == "published", Event.closes_at > now)).all()
+        if latest_version(e)
+    ]
+    return {
+        "format": "smartnav.server",
+        "format_version": 1,
+        "name": get_setting(db, "club_name", "") or "SmartNav server",
+        "base_url": base,
+        "base_url_problems": base_url_problems(base),
+        "server_version": __version__,
+        "api_versions": [1],
+        "time": iso(now),
+        "open_events": len(open_events),
+        "results_url": f"{base}/",
+        "add_link": server_link(base),
+    }
 
 
 @router.get("/events")

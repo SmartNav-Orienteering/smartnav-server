@@ -15,6 +15,9 @@
 </li>
 {% endmacro %}
 {% block content %}
+{% if base_url_problems and user.role == 'owner' %}
+<div class="flash flash-error">Phones may not be able to reach this server from outside your network: {{ base_url_problems|join(' ') }} <a href="/admin/settings#phones">How to fix</a></div>
+{% endif %}
 <div class="spread">
   <h1>Events</h1>
   <div class="row">

@@ -55,6 +55,7 @@ export default function Home() {
       {!ready ? <Button title="Set up your profile" onPress={() => router.push('/profile')} /> : null}
       <Button title="Scan event QR code" hint="The code is on your paper map" onPress={() => go('scan')} disabled={!ready} />
       <Button title="Find an event" kind="secondary" onPress={() => go('add')} disabled={!ready} />
+      <Button title="Club servers" kind="secondary" hint="Add a club and test the connection" onPress={() => router.push('/servers')} />
 
       {waiting ? (
         <Banner kind="warn">

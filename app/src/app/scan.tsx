@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Banner, Button, P, Screen } from '../components/ui';
-import { parseEventLink } from '../core/links';
+import { parseEventLink, parseServerLink } from '../core/links';
 
 export default function Scan() {
   const [perm, requestPerm] = useCameraPermissions();
@@ -29,6 +29,13 @@ export default function Scan() {
         barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
         onBarcodeScanned={({ data }) => {
           if (done.current) return;
+          const server = parseServerLink(data);
+          if (server) {
+            // A club's "add this server" code.
+            done.current = true;
+            router.replace({ pathname: '/server', params: { url: server } });
+            return;
+          }
           const link = parseEventLink(data);
           if (!link) {
             setBad(data);
@@ -39,8 +46,8 @@ export default function Scan() {
         }}
       />
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: 32, gap: 10 }}>
-        {bad ? <Banner kind="warn">That QR code isn’t a SmartNav event. Look for the code printed on the paper map.</Banner> : (
-          <Banner kind="info">Point the camera at the QR code on your paper map.</Banner>
+        {bad ? <Banner kind="warn">That QR code isn’t a SmartNav event or club. Look for the code printed on the paper map.</Banner> : (
+          <Banner kind="info">Point the camera at the QR code on your paper map, or a club’s code from its results website.</Banner>
         )}
       </View>
     </View>

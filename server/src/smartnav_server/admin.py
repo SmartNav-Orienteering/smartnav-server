@@ -129,7 +129,10 @@ def folder_tree(db: Session) -> tuple[list[Folder], list[Event]]:
 def dashboard(request: Request, user: User = Depends(current_user), db: Session = Depends(get_session)):
     roots, loose = folder_tree(db)
     review_count = db.scalar(select(func.count(Submission.id)).where(Submission.status == "needs_review"))
-    return render(request, "admin/dashboard.html", roots=roots, loose=loose, review_count=review_count)
+    from .config import base_url_problems
+
+    return render(request, "admin/dashboard.html", roots=roots, loose=loose, review_count=review_count,
+                  base_url_problems=base_url_problems(get_settings().base_url))
 
 
 # --------------------------------------------------------------- folders
@@ -1084,9 +1087,16 @@ def text_to_classes(text: str) -> list[dict]:
 
 @router.get("/settings")
 def settings_page(request: Request, user: User = Depends(owner_required), db: Session = Depends(get_session)):
+    from .config import base_url_problems, server_link
+
+    base = get_settings().base_url
     return render(
         request,
         "admin/settings.html",
+        base_url=base,
+        base_url_problems=base_url_problems(base),
+        add_link=server_link(base),
+        add_qr_svg=segno.make(server_link(base), error="m").svg_inline(scale=5, dark="#000"),
         club_name=get_setting(db, "club_name", ""),
         timezone=get_setting(db, "timezone", "Australia/Sydney"),
         timezones=TIMEZONES,
