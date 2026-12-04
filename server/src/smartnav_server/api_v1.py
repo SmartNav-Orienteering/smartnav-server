@@ -46,7 +46,8 @@ def server_info(db: Session = Depends(get_session)):
         "base_url_problems": base_url_problems(base),
         "server_version": __version__,
         "api_versions": [1],
-        "time": iso(now),
+        # Milliseconds, not microseconds: phones' date parsers can be strict.
+        "time": now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z",
         "open_events": len(open_events),
         "results_url": f"{base}/",
         "add_link": server_link(base),

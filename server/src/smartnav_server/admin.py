@@ -1096,7 +1096,7 @@ def settings_page(request: Request, user: User = Depends(owner_required), db: Se
         base_url=base,
         base_url_problems=base_url_problems(base),
         add_link=server_link(base),
-        add_qr_svg=segno.make(server_link(base), error="m").svg_inline(scale=5, dark="#000"),
+        add_qr_svg=segno.make(server_link(base), error="m").svg_inline(scale=5, dark="#000", omitsize=True),
         club_name=get_setting(db, "club_name", ""),
         timezone=get_setting(db, "timezone", "Australia/Sydney"),
         timezones=TIMEZONES,

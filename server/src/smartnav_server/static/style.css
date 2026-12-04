@@ -114,3 +114,6 @@ code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 
 .danger-zone { border-color: var(--bad); }
 details summary { cursor: pointer; font-weight: 600; }
 @media print { .site-header, .site-footer, .no-print { display: none !important; } body { background: #fff; } }
+
+.qr-box { flex: none; background: #fff; padding: 6px; border-radius: 8px; box-sizing: border-box; }
+.qr-box svg { display: block; width: 100%; height: auto; }

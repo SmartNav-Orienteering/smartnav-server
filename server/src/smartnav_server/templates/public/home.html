@@ -4,7 +4,7 @@
 <h1>{{ club_name or "SmartNav" }} events and results</h1>
 <p class="muted">Download events in the SmartNav app by scanning the QR code on your paper map.</p>
 <div class="card row" style="align-items:center;gap:16px">
-  <div style="width:120px;background:#fff;padding:6px;border-radius:8px">{{ add_qr_svg|safe }}</div>
+  <div class="qr-box" style="width:132px">{{ add_qr_svg|safe }}</div>
   <div><strong>Add {{ club_name or "this club" }} to the SmartNav app</strong>
     <p class="small muted">Scan this code with the app (Club servers → Scan), or add the address <code>{{ server_address }}</code> by hand. You can then browse this club's events in the app.</p></div>
 </div>

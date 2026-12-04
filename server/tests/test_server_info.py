@@ -10,7 +10,10 @@ def test_server_info(client):
     assert d["base_url"] == "http://testserver"
     assert d["base_url_problems"] == ["It uses http, not https. Phones need a secure (https) address."]
     assert d["add_link"] == "smartnav://server?url=http://testserver"
-    assert d["time"].endswith("Z") and isinstance(d["open_events"], int)
+    import re
+
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", d["time"]), d["time"]
+    assert isinstance(d["open_events"], int)
 
 
 def test_base_url_problems():

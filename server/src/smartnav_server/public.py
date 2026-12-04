@@ -41,7 +41,7 @@ def home(request: Request, db: Session = Depends(get_session)):
     link = server_link(get_settings().base_url)
     return render(request, "public/home.html", events=events, series=series,
                   club_name=get_setting(db, "club_name", ""), add_link=link, server_address=get_settings().base_url,
-                  add_qr_svg=segno.make(link, error="m").svg_inline(scale=4, dark="#000"))
+                  add_qr_svg=segno.make(link, error="m").svg_inline(scale=4, dark="#000", omitsize=True))
 
 
 @router.get("/events/{event_id}")
