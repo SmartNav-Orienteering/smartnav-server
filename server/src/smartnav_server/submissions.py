@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .contract import SUPPORTED_SUBMISSION_VERSIONS, ApiError, SubmissionIn
 from .db import Event, Submission
-from .packages import canonical, course_from_package, latest_version
+from .packages import canonical, course_from_package, latest_version, penalty_codes
 from .people import clean_name, name_key
 from .scoring import score_submission
 
@@ -116,7 +116,7 @@ def accept_gpx(
     version = latest_version(ev)
     if version is None:
         raise ValueError("This event has no published course.")
-    course = course_from_package(version.package)
+    course = course_from_package(version.package, penalty=penalty_codes(ev))
     from smartnav_sdk import TrackPoint
 
     tps = [TrackPoint(t, lat, lon, None) for t, lat, lon, _ in points]

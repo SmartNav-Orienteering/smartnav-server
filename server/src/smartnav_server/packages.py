@@ -99,10 +99,17 @@ def _point(p: dict | None, code: str) -> dict:
     }
 
 
-def course_from_package(pkg: dict, moves: dict | None = None) -> Course:
+def penalty_codes(ev: Event) -> set[str]:
+    """Controls with negative points: boundaries that cost points if entered."""
+    pts = (ev.params or {}).get("points") or {}
+    return {code for code, p in pts.items() if isinstance(p, int) and p < 0}
+
+
+def course_from_package(pkg: dict, moves: dict | None = None, penalty: set[str] | None = None) -> Course:
     """The course in a package. `moves` are control positions corrected after
     publishing ({code: {"lat", "lon"}}; "S" and "F" for start and finish);
-    they apply to every version so all runs are scored on the right spot."""
+    they apply to every version so all runs are scored on the right spot.
+    `penalty` are boundary controls (negative points), known only to the host."""
     c = pkg["course"]
     moves = moves or {}
 
@@ -122,6 +129,7 @@ def course_from_package(pkg: dict, moves: dict | None = None) -> Course:
         time_limit_min=c.get("time_limit_min"),
         max_accuracy_m=pkg.get("punching", {}).get("max_accuracy_m", 25),
         start_anywhere=bool(c.get("start_anywhere")),
+        penalty_codes=frozenset(penalty or ()),
     )
 
 

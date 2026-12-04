@@ -157,3 +157,24 @@ def test_database_upgrade_adds_missing_columns(tmp_path):
         conn.execute(text("ALTER TABLE submissions DROP COLUMN status_override"))
     assert sorted(db.add_missing_columns(eng)) == ["events.start_anywhere", "submissions.status_override"]
     assert db.add_missing_columns(eng) == []
+
+
+def test_boundary_control_flag_and_penalty(admin):
+    c = admin
+    eid = make_event(c, "Boundaries", "score", {"time_limit_min": "60"})
+    tok = csrf(c, f"/admin/events/{eid}")
+    r = c.post(f"/admin/events/{eid}/scoring", data={"csrf": tok, "points_31": "10", "points_32": "-50",
+                                                       "points_33": "20", "default_points": "10",
+                                                       "late_penalty_per_minute": "10", "finish_required": "on"})
+    assert "boundary" in r.text
+    publish(c, eid)
+    pkg = c.get(f"/v1/events/{eid}/package").json()
+    assert "penalty" not in str(pkg) and "-50" not in str(pkg)  # phones see an ordinary control
+
+    res = submit(c, eid, ["S", "31", "32", "33", "F"])
+    assert res["summary"]["score"] == 0
+    assert "Out of bounds at 32: −50 points" in res["summary"]["lines"]
+    page = c.get(f"/runs/{res['submission_id']}").text
+    assert "Out of bounds" in page
+    admin_page = c.get(f"/admin/runs/{res['submission_id']}").text
+    assert "Remove penalty" in admin_page

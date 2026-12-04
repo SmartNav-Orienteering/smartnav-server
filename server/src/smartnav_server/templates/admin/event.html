@@ -95,7 +95,7 @@
       <tbody>
         {% macro move_cell(code) %}{% set moves = ev.control_moves or {} %}<td class="small"><a href="/admin/events/{{ ev.id }}/controls/{{ code }}/move">Move</a>{% if code in moves %} <span class="badge" title="Moved by {{ moves[code].by }}">moved</span>{% endif %}</td>{% endmacro %}
         {% if ev.start %}<tr><td><strong>Start</strong>{% if ev.start_anywhere %} <span class="hint">or any control</span>{% endif %}</td><td class="num mono">{{ '%.6f'|format(ev.start.lat) }}</td><td class="num mono">{{ '%.6f'|format(ev.start.lon) }}</td>{{ move_cell('S') }}</tr>{% endif %}
-        {% for c in shown_controls %}<tr><td><strong>{{ c.code }}</strong></td><td class="num mono">{{ '%.6f'|format(c.lat) }}</td><td class="num mono">{{ '%.6f'|format(c.lon) }}</td>{{ move_cell(c.code) }}</tr>{% endfor %}
+        {% for c in shown_controls %}<tr><td><strong>{{ c.code }}</strong>{% if ((ev.params or {}).get('points') or {}).get(c.code, 0) < 0 %} <span class="badge b-bad" title="Negative points: entering it costs {{ -ev.params.points[c.code] }} points">boundary</span>{% endif %}</td><td class="num mono">{{ '%.6f'|format(c.lat) }}</td><td class="num mono">{{ '%.6f'|format(c.lon) }}</td>{{ move_cell(c.code) }}</tr>{% endfor %}
         {% if ev.finish and not ev.start_anywhere %}<tr><td><strong>Finish</strong></td><td class="num mono">{{ '%.6f'|format(ev.finish.lat) }}</td><td class="num mono">{{ '%.6f'|format(ev.finish.lon) }}</td>{% if ev.start and (ev.finish.lat, ev.finish.lon) == (ev.start.lat, ev.start.lon) %}<td class="small muted">with start</td>{% else %}{{ move_cell('F') }}{% endif %}</tr>{% endif %}
         {% if not ev.controls %}<tr><td colspan="4" class="muted">No controls yet.</td></tr>{% endif %}
       </tbody>
@@ -114,10 +114,10 @@
         <div class="fields fields-3">
         {% for c in shown_controls %}
           <div class="row"><label for="pt-{{ c.code }}" style="width:52px;margin:0">{{ c.code }}</label>
-            <input id="pt-{{ c.code }}" name="points_{{ c.code }}" type="number" min="0" step="1" style="width:100px" value="{{ (ev.params.points or {}).get(c.code, '') }}"></div>
+            <input id="pt-{{ c.code }}" name="points_{{ c.code }}" type="number" step="1" style="width:100px" value="{{ (ev.params.points or {}).get(c.code, '') }}"></div>
         {% endfor %}
         </div>
-        <div class="hint">Blank uses the default points.</div>
+        <div class="hint">Blank uses the default points. A negative value makes the control a boundary (e.g. out of bounds): a runner whose track goes there loses those points. Phones treat it as an ordinary control, so it still beeps there.</div>
       {% elif p.kind == 'bool' %}
         <label class="check"><input type="checkbox" name="{{ p.key }}" {% if ev.params.get(p.key, p.default) %}checked{% endif %}> {{ p.label }}</label>
       {% else %}

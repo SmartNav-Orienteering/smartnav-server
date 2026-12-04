@@ -211,3 +211,38 @@ def test_scatter_too_few_controls_is_dnf_without_review():
     assert r.status == "dnf" and r.display == "DNF"
     assert any("1 more control" in line for line in r.lines)
     assert not r.review_reasons
+
+
+# ---------------------------------------------------------------- boundaries
+def test_negative_points_are_a_boundary_penalty():
+    c = course("score", CONTROLS, START, time_limit_min=60)
+    params = {"points": {"31": 10, "32": -50, "33": 20}}
+    assert ScoreEvent().validate(c, params) == []
+    clean = ScoreEvent().evaluate(walk(c, ["S", "31", "33", "F"]), c, params, [])
+    assert clean.score == 30
+    assert all(x.code != "32" for x in clean.controls)  # an unvisited boundary is not "missed"
+    crossed = ScoreEvent().evaluate(walk(c, ["S", "31", "32", "33", "F"]), c, params, [])
+    assert crossed.status == "ok" and crossed.score == 0  # 30 - 50, floored at zero
+    assert "Out of bounds at 32: −50 points" in crossed.lines
+    assert [x.status for x in crossed.controls if x.code == "32"] == ["penalty"]
+    assert not crossed.review_reasons
+
+
+def test_boundary_penalty_can_be_removed_on_review():
+    from smartnav_sdk import Override
+
+    c = course("score", CONTROLS, START, time_limit_min=60)
+    params = {"points": {"31": 10, "32": -5, "33": 20}}
+    run = walk(c, ["S", "31", "32", "33", "F"])
+    assert ScoreEvent().evaluate(run, c, params, []).score == 25
+    assert ScoreEvent().evaluate(run, c, params, [Override("32", "denied")]).score == 30
+
+
+def test_boundary_is_never_a_start_anywhere_start():
+    c = course("score", CONTROLS, START, time_limit_min=60)
+    c.start_anywhere = True
+    c.penalty_codes = frozenset({"32"})
+    from smartnav_sdk import detect
+
+    run = walk(c, ["32", "31", "S", "33", "32"], phone_punches=False)
+    assert detect.detect_start_control(run, c) != "32"

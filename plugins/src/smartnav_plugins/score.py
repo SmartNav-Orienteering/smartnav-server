@@ -49,8 +49,8 @@ class ScoreEvent(EventType):
         for code, pts in (params.get("points") or {}).items():
             if code not in codes:
                 problems.append(f"Points are set for control {code}, which is not on the course.")
-            if not isinstance(pts, int) or pts < 0:
-                problems.append(f"Points for control {code} must be a whole number of 0 or more.")
+            if not isinstance(pts, int):
+                problems.append(f"Points for control {code} must be a whole number.")
         return problems
 
     def points_for(self, code: str, params: dict[str, Any]) -> int:
@@ -74,9 +74,20 @@ class ScoreEvent(EventType):
 
         controls = []
         gross = 0
+        boundary = 0  # points lost by entering boundary (negative-points) controls
+        boundary_lines = []
         for ctrl in course.controls:
             pts = self.points_for(ctrl.code, params)
             v = first_visit.get(ctrl.code)
+            if pts < 0:
+                # A boundary: only listed if the runner went there.
+                if v:
+                    boundary += -pts
+                    boundary_lines.append(f"Out of bounds at {ctrl.code}: −{-pts} points")
+                    controls.append(
+                        ControlResult(ctrl.code, "penalty", v.t, round((v.t - start_t).total_seconds(), 1), pts)
+                    )
+                continue
             if v:
                 gross += pts
                 controls.append(
@@ -93,9 +104,9 @@ class ScoreEvent(EventType):
         over_min = self.started_minutes_over(elapsed, limit) if limit else 0
         per_min = int(params.get("late_penalty_per_minute") or 0)
         penalty = over_min * per_min
-        net = max(0, gross - penalty)
+        net = max(0, gross - boundary - penalty)
 
-        lines = [f"{sum(1 for c in controls if c.status == 'ok')} controls, {gross} points"]
+        lines = [f"{sum(1 for c in controls if c.status == 'ok')} controls, {gross} points", *boundary_lines]
         status = "ok"
         if finish_t is None and finish_required:
             status, net = "dnf", 0
@@ -109,7 +120,7 @@ class ScoreEvent(EventType):
 
         display = f"{net} pts" if status == "ok" else status.upper()
         res = Result(status, elapsed if finish_t else None, display, lines, net, controls)
-        res.extra = {"gross": gross, "penalty": penalty, "minutes_late": over_min}
+        res.extra = {"gross": gross, "penalty": penalty, "minutes_late": over_min, "boundary_penalty": boundary}
         return res
 
     def rank_key(self, result: Result) -> tuple | None:

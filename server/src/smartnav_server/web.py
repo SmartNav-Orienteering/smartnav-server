@@ -43,6 +43,7 @@ STATUS_LABELS = {
 }
 
 CONTROL_STATUS_LABELS = {
+    "penalty": "Out of bounds",
     "ok": "OK",
     "missed": "Missed",
     "out_of_order": "Out of order",

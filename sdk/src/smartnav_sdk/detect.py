@@ -109,7 +109,8 @@ def detect_start_control(run: Run, course: Course) -> str | None:
     if not pts:
         return None
     first = [p for p in pts if p.t <= pts[0].t + timedelta(seconds=20)] or pts[:1]
-    candidates = [Control("S", course.start.lat, course.start.lon), *course.controls]
+    candidates = [Control("S", course.start.lat, course.start.lon),
+                  *(c for c in course.controls if c.code not in course.penalty_codes)]
     tolerance = course.punch_radius_m * 2 + 10
 
     def nearest(c: Control) -> float:

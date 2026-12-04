@@ -34,6 +34,9 @@ class Course:
     #: The participant may start at any control. That control becomes their
     #: start and finish, and the start site takes over its code (and points).
     start_anywhere: bool = False
+    #: Boundary controls (negative points): entering one costs points. They
+    #: are not part of the course to visit and can't be a start.
+    penalty_codes: frozenset[str] = frozenset()
 
     def control(self, code: str) -> Control | None:
         for c in self.controls:

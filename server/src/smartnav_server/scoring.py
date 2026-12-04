@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import Event, Folder, Setting, Submission
-from .packages import course_from_package, find_version, latest_version
+from .packages import course_from_package, find_version, latest_version, penalty_codes
 from .people import age_class
 from .plugins import get_event_type
 
@@ -113,7 +113,7 @@ def score_submission(db: Session, sub: Submission) -> None:
 
     raw = load_raw(sub)
     run = run_from_raw(raw)
-    course = course_from_package(version.package, ev.control_moves)
+    course = course_from_package(version.package, ev.control_moves, penalty_codes(ev))
     overrides = [Override(o.code, o.decision) for o in sub.overrides]
     try:
         result = et.evaluate(run, course, dict(version.params or {}), overrides)
